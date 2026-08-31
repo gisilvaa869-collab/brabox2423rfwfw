@@ -1,0 +1,27 @@
+# API (must come before SPA fallback)
+/api/*             /.netlify/functions/api/:splat 200
+
+# Static passthrough (avoid SPA fallback on files)
+/external/*        /external/:splat               200
+/fonts/*           /fonts/:splat                  200
+/assets/*          /assets/:splat                 200
+
+# Direct routing for pages
+/approved           /pagamento-emissao    302
+/cadastro-concluido /pages/cadastro-concluido/index.html  200
+/chat               /pages/chat/index.html        200
+/login              /pages/login/index.html       200
+/pagamento          /pages/pagamento/index.html   200
+/pagamento-emissao  /pages/pagamento-emissao/index.html   200
+/pagamento-psicologico  /pages/pagamento-psicologico/index.html  200
+/pix-payment        /pages/pix-payment/index.html 200
+/saiba-mais         /pages/saiba-mais/index.html  200
+/success            /pages/success/index.html     200
+/sucess             /pages/sucess/index.html      200
+/verificacao        /pages/verificacao/index.html 200
+/verify-availability /pages/verify-availability/index.html  200
+/admin              /pages/admin/index.html       200
+/admin/             /pages/admin/index.html       200
+
+# SPA fallback - serve index.html for all remaining routes
+/*  /pages/index.html  200
