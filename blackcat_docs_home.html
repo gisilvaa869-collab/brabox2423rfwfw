@@ -1,0 +1,3929 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blackcat API - Documentação</title>
+  <meta name="description" content="Documentação oficial da API Blackcat Payment">
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  
+  <!-- Highlight.js for code highlighting -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/json.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/bash.min.js"></script>
+  
+  <style>
+    :root {
+      --bg-primary: #0a0a0a;
+      --bg-secondary: #141414;
+      --bg-tertiary: #1a1a1a;
+      --bg-code: #1e1e1e;
+      --text-primary: #ffffff;
+      --text-secondary: #a1a1aa;
+      --text-muted: #71717a;
+      --border-color: #27272a;
+      --accent-color: #d4f53c;
+      --accent-hover: #bfdd35;
+      --success-color: #22c55e;
+      --error-color: #ef4444;
+      --warning-color: #f59e0b;
+      --info-color: #3b82f6;
+      --sidebar-width: 280px;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Layout */
+    .container {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: var(--sidebar-width);
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      position: fixed;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 100;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .sidebar-header {
+      padding: 24px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-primary);
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--accent-color);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      color: #000;
+    }
+
+    .logo-text {
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    .nav-section {
+      padding: 16px 0;
+    }
+
+    .nav-title {
+      padding: 8px 24px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+    }
+
+    .nav-link {
+      display: block;
+      padding: 10px 24px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 14px;
+      transition: all 0.2s;
+      border-left: 3px solid transparent;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .nav-link:hover {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+    }
+
+    .nav-link.active {
+      background: var(--bg-tertiary);
+      color: var(--accent-color);
+      border-left-color: var(--accent-color);
+    }
+
+    .nav-link:active {
+      transform: scale(0.98);
+    }
+
+    .nav-link .method {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-right: 8px;
+    }
+
+    .method-post { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+    .method-get { background: rgba(59, 130, 246, 0.2); color: #3b82f6; }
+    .method-put { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+    .method-delete { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+
+    /* Main Content */
+    .main {
+      flex: 1;
+      margin-left: var(--sidebar-width);
+      padding: 40px 60px;
+      max-width: 1200px;
+    }
+
+    .section {
+      display: none;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .section.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    h1 {
+      font-size: 32px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    h2 {
+      font-size: 24px;
+      font-weight: 600;
+      margin: 40px 0 16px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    h3 {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 24px 0 12px;
+      color: var(--text-primary);
+    }
+
+    p {
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .intro {
+      font-size: 18px;
+      color: var(--text-secondary);
+      margin-bottom: 32px;
+    }
+
+    /* Endpoint Header */
+    .endpoint-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      margin-bottom: 24px;
+      border: 1px solid var(--border-color);
+    }
+
+    .endpoint-method {
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .endpoint-url {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      color: var(--text-primary);
+    }
+
+    /* Code Blocks */
+    .code-block {
+      position: relative;
+      margin: 16px 0;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .code-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .copy-btn {
+      background: transparent;
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+      min-height: 32px;
+    }
+
+    .copy-btn:hover {
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+    }
+
+    .copy-btn:active {
+      transform: scale(0.95);
+    }
+
+    .code-block pre {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg-code);
+      overflow-x: auto;
+    }
+
+    .code-block code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    /* Response Tabs */
+    .response-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      padding: 8px 16px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn:hover {
+      background: var(--bg-tertiary);
+    }
+
+    .tab-btn.active {
+      background: var(--accent-color);
+      color: #000;
+      border-color: var(--accent-color);
+    }
+
+    .tab-btn.success { border-color: var(--success-color); }
+    .tab-btn.success.active { background: var(--success-color); }
+    .tab-btn.error { border-color: var(--error-color); }
+    .tab-btn.error.active { background: var(--error-color); color: #fff; }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    th {
+      background: var(--bg-secondary);
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    td {
+      color: var(--text-secondary);
+    }
+
+    td code {
+      background: var(--bg-tertiary);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--accent-color);
+    }
+
+    .required {
+      color: var(--error-color);
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .badge-success { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+    .badge-error { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+    .badge-warning { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+    .badge-info { background: rgba(59, 130, 246, 0.2); color: #3b82f6; }
+
+    /* Alert Boxes */
+    .alert {
+      padding: 16px 20px;
+      border-radius: 8px;
+      margin: 16px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .alert-info {
+      background: rgba(59, 130, 246, 0.1);
+      border-left: 3px solid #3b82f6;
+      border-radius: 8px;
+    }
+
+    .alert-warning {
+      background: rgba(245, 158, 11, 0.1);
+      border-left: 3px solid #f59e0b;
+      border-radius: 8px;
+    }
+
+    .alert strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .alert code {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+
+    .alert-icon {
+      font-size: 18px;
+    }
+
+    /* Webhook Event Cards */
+    .webhook-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 16px 0;
+    }
+
+    .webhook-card-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .webhook-event-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--accent-color);
+    }
+
+    .webhook-description {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+
+    /* API Tester */
+    .api-tester-container {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      overflow: hidden;
+      margin: 24px 0;
+    }
+
+    .api-tester-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-tertiary);
+    }
+
+    .api-tester-tab {
+      padding: 14px 24px;
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      border-bottom: 2px solid transparent;
+    }
+
+    .api-tester-tab:hover {
+      color: var(--text-primary);
+      background: rgba(255,255,255,0.05);
+    }
+
+    .api-tester-tab.active {
+      color: var(--accent-color);
+      border-bottom-color: var(--accent-color);
+    }
+
+    .api-tester-body {
+      padding: 24px;
+    }
+
+    .api-tester-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+      align-items: center;
+    }
+
+    .api-tester-method {
+      padding: 12px 16px;
+      background: rgba(34, 197, 94, 0.2);
+      color: #22c55e;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      min-width: 80px;
+      text-align: center;
+    }
+
+    .api-tester-method.get { background: rgba(59, 130, 246, 0.2); color: #3b82f6; }
+    .api-tester-method.post { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
+    .api-tester-method.put { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+    .api-tester-method.delete { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+
+    .api-tester-url {
+      flex: 1;
+      padding: 12px 16px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+
+    .api-tester-url:focus {
+      outline: none;
+      border-color: var(--accent-color);
+    }
+
+    .api-tester-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .api-tester-input {
+      width: 100%;
+      padding: 12px 16px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    .api-tester-input:focus {
+      outline: none;
+      border-color: var(--accent-color);
+    }
+
+    .api-tester-textarea {
+      width: 100%;
+      min-height: 150px;
+      padding: 16px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      resize: vertical;
+    }
+
+    .api-tester-textarea:focus {
+      outline: none;
+      border-color: var(--accent-color);
+    }
+
+    .api-tester-btn {
+      width: 100%;
+      padding: 14px 24px;
+      background: var(--accent-color);
+      border: none;
+      border-radius: 8px;
+      color: #000;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .api-tester-btn:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .api-tester-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .api-tester-btn.loading {
+      background: var(--bg-tertiary);
+      color: var(--text-secondary);
+    }
+
+    .api-tester-response {
+      margin-top: 24px;
+      border-top: 1px solid var(--border-color);
+      padding-top: 24px;
+    }
+
+    .api-tester-response-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .api-tester-response-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .api-tester-status {
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .api-tester-status.success {
+      background: rgba(34, 197, 94, 0.2);
+      color: #22c55e;
+    }
+
+    .api-tester-status.error {
+      background: rgba(239, 68, 68, 0.2);
+      color: #ef4444;
+    }
+
+    .api-tester-response-body {
+      background: var(--bg-code);
+      border-radius: 8px;
+      padding: 16px;
+      max-height: 400px;
+      overflow: auto;
+    }
+
+    .api-tester-response-body pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .api-tester-response-body code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+
+    .api-tester-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .api-tester-preset {
+      padding: 8px 14px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .api-tester-preset:hover {
+      background: var(--bg-code);
+      color: var(--text-primary);
+      border-color: var(--accent-color);
+    }
+
+    .api-tester-select {
+      padding: 12px 16px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+      min-width: 100px;
+    }
+
+    .api-tester-time {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-left: 12px;
+    }
+
+    /* Code Examples Tabs */
+    .code-tabs {
+      display: flex;
+      gap: 4px;
+      margin: 20px 0 0 0;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 0;
+    }
+
+    .code-tab {
+      padding: 10px 20px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-bottom: -1px;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .code-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .code-tab.active {
+      color: var(--accent-color);
+      border-bottom-color: var(--accent-color);
+    }
+
+    .code-tab:active {
+      transform: scale(0.98);
+    }
+
+    .code-example {
+      display: none;
+    }
+
+    .code-example.active {
+      display: block;
+    }
+
+    .code-example .code-block {
+      margin-top: 0;
+      border-top-left-radius: 0;
+      border-top-right-radius: 0;
+    }
+
+    /* Mobile Menu Button - Hidden by default */
+    .mobile-menu-btn {
+      display: none;
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 101;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 12px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 18px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+      transition: all 0.2s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .mobile-menu-btn:hover {
+      background: var(--bg-tertiary);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
+    }
+
+    .mobile-menu-btn:active {
+      transform: translateY(0) scale(0.95);
+    }
+
+    /* Overlay for mobile sidebar */
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 99;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .sidebar-overlay.active {
+      display: block;
+      opacity: 1;
+    }
+
+    /* Tablet Styles (768px - 1024px) */
+    @media (max-width: 1024px) {
+      .main {
+        padding: 32px 40px;
+      }
+
+      h1 {
+        font-size: 28px;
+      }
+
+      h2 {
+        font-size: 22px;
+      }
+
+      .code-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .code-tab {
+        white-space: nowrap;
+      }
+    }
+
+    /* Mobile Styles (max-width: 768px) */
+    @media (max-width: 768px) {
+      :root {
+        --sidebar-width: 280px;
+      }
+
+      body {
+        font-size: 15px;
+      }
+
+      .mobile-menu-btn {
+        display: block;
+      }
+
+      .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.3s ease;
+        box-shadow: 4px 0 12px rgba(0, 0, 0, 0.5);
+      }
+
+      .sidebar.open {
+        transform: translateX(0);
+      }
+
+      .main {
+        margin-left: 0;
+        padding: 80px 20px 40px;
+        max-width: 100%;
+      }
+
+      h1 {
+        font-size: 24px;
+        margin-bottom: 12px;
+      }
+
+      h2 {
+        font-size: 20px;
+        margin: 32px 0 12px;
+      }
+
+      h3 {
+        font-size: 16px;
+        margin: 20px 0 10px;
+      }
+
+      .intro {
+        font-size: 16px;
+        margin-bottom: 24px;
+      }
+
+      /* Endpoint header responsive */
+      .endpoint-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding: 12px 16px;
+      }
+
+      .endpoint-url {
+        font-size: 13px;
+        word-break: break-all;
+      }
+
+      /* Tables responsive */
+      table {
+        display: block;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        font-size: 13px;
+      }
+
+      th, td {
+        padding: 10px 12px;
+        min-width: 100px;
+      }
+
+      td code {
+        font-size: 11px;
+      }
+
+      /* Alert boxes responsive */
+      .alert {
+        padding: 12px 14px;
+        margin: 12px 0;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .alert code {
+        font-size: 12px;
+        padding: 2px 5px;
+        word-break: break-word;
+      }
+
+      /* Code blocks responsive */
+      .code-block {
+        margin: 12px -8px;
+        border-radius: 8px;
+      }
+
+      .code-header {
+        padding: 10px 12px;
+        flex-wrap: wrap;
+      }
+
+      .code-title {
+        font-size: 12px;
+      }
+
+      .copy-btn {
+        padding: 5px 10px;
+        font-size: 11px;
+      }
+
+      .code-block pre {
+        padding: 12px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .code-block code {
+        font-size: 12px;
+      }
+
+      /* Code tabs responsive */
+      .code-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 4px;
+        padding: 0 4px;
+        margin: 0 -8px;
+      }
+
+      .code-tab {
+        padding: 10px 14px;
+        font-size: 12px;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      /* Alert boxes */
+      .alert {
+        padding: 12px 16px;
+        font-size: 14px;
+        margin: 12px 0;
+      }
+
+      /* API Tester responsive */
+      .api-tester-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .api-tester-tab {
+        padding: 12px 16px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
+      .api-tester-body {
+        padding: 16px;
+      }
+
+      .api-tester-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      .api-tester-method {
+        width: 100%;
+      }
+
+      .api-tester-url,
+      .api-tester-input,
+      .api-tester-textarea {
+        font-size: 12px;
+      }
+
+      .api-tester-btn {
+        padding: 12px 20px;
+        font-size: 13px;
+      }
+
+      /* Webhook cards */
+      .webhook-card {
+        padding: 16px;
+        margin: 12px 0;
+      }
+
+      .webhook-event-name {
+        font-size: 13px;
+      }
+
+      .webhook-description {
+        font-size: 13px;
+      }
+
+      /* Response badges */
+      .badge {
+        padding: 3px 6px;
+        font-size: 10px;
+      }
+
+      /* Navigation in sidebar */
+      .nav-link {
+        padding: 10px 20px;
+        font-size: 13px;
+      }
+
+      .nav-link .method {
+        font-size: 9px;
+        padding: 2px 5px;
+      }
+
+      .nav-title {
+        padding: 8px 20px;
+        font-size: 10px;
+      }
+
+      .sidebar-header {
+        padding: 20px;
+      }
+
+      .logo-icon {
+        width: 32px;
+        height: 32px;
+        font-size: 14px;
+      }
+
+      .logo-text {
+        font-size: 16px;
+      }
+    }
+
+    /* Small Mobile (max-width: 480px) */
+    @media (max-width: 480px) {
+      :root {
+        --sidebar-width: 260px;
+      }
+
+      .main {
+        padding: 70px 16px 32px;
+      }
+
+      h1 {
+        font-size: 22px;
+      }
+
+      h2 {
+        font-size: 18px;
+      }
+
+      h3 {
+        font-size: 15px;
+      }
+
+      .intro {
+        font-size: 15px;
+      }
+
+      .mobile-menu-btn {
+        padding: 10px 14px;
+        font-size: 16px;
+      }
+
+      .endpoint-header {
+        padding: 10px 14px;
+      }
+
+      .endpoint-method {
+        padding: 5px 10px;
+        font-size: 11px;
+      }
+
+      .endpoint-url {
+        font-size: 12px;
+      }
+
+      table {
+        font-size: 12px;
+      }
+
+      th, td {
+        padding: 8px 10px;
+        min-width: 80px;
+      }
+
+      .code-block pre {
+        padding: 10px;
+      }
+
+      .code-block code {
+        font-size: 11px;
+      }
+
+      .alert {
+        padding: 10px 14px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .alert code {
+        font-size: 11px;
+      }
+    }
+
+    /* Hide scrollbar but keep functionality */
+    .sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .sidebar::-webkit-scrollbar-track {
+      background: var(--bg-secondary);
+    }
+
+    .sidebar::-webkit-scrollbar-thumb {
+      background: var(--border-color);
+      border-radius: 3px;
+    }
+
+    .sidebar::-webkit-scrollbar-thumb:hover {
+      background: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <button class="mobile-menu-btn" onclick="toggleSidebar()">�?�</button>
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+
+  <div class="container">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <a href="#" class="logo">
+          <div class="logo-icon">B</div>
+          <span class="logo-text">Blackcat API</span>
+        </a>
+      </div>
+
+      <nav>
+        <div class="nav-section">
+          <div class="nav-title">Introdução</div>
+          <a href="#intro" class="nav-link active" data-section="intro">Visão Geral</a>
+          <a href="#auth" class="nav-link" data-section="auth">Autenticação</a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-title">Vendas</div>
+          <a href="#create-sale" class="nav-link" data-section="create-sale">
+            <span class="method method-post">POST</span>Criar Venda
+          </a>
+          <a href="#get-status" class="nav-link" data-section="get-status">
+            <span class="method method-get">GET</span>Consultar Status
+          </a>
+          <a href="#seller" class="nav-link" data-section="seller">
+            <span class="method method-get">GET</span>Dados do Vendedor
+          </a>
+          <a href="#card-payment" class="nav-link" data-section="card-payment">
+            <span class="method method-post">POST</span>Pagamento com Cartão (3DS)
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-title">�??� Saques</div>
+          <a href="#create-withdrawal" class="nav-link" data-section="create-withdrawal">
+            <span class="method method-post">POST</span>Criar Saque
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-title">Webhooks</div>
+          <a href="#webhooks-intro" class="nav-link" data-section="webhooks-intro">Introdução</a>
+          <a href="#webhook-events" class="nav-link" data-section="webhook-events">Eventos</a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-title">Erros</div>
+          <a href="#errors" class="nav-link" data-section="errors">Códigos de Erro</a>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      
+      <!-- Intro Section -->
+      <section id="intro" class="section active">
+        <h1>Documentação da API</h1>
+        <p class="intro">
+          Bem-vindo à documentação da API Blackcat. Aqui você encontrará tudo que precisa para integrar 
+          pagamentos PIX, Cartão de Crédito e Boleto em sua aplicação.
+        </p>
+
+        <h2>Base URL</h2>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Produção</span>
+          </div>
+          <pre><code class="language-bash">https://api.blackcatpay.com.br/api</code></pre>
+        </div>
+
+        <h2>Formato</h2>
+        <p>Todas as requisições e respostas utilizam o formato JSON. Certifique-se de incluir o header:</p>
+        <div class="code-block">
+          <pre><code class="language-bash">Content-Type: application/json</code></pre>
+        </div>
+
+        <h2>Valores Monetários</h2>
+        <div class="alert alert-warning">
+          <span class="alert-icon">�?�️</span>
+          <div>
+            <strong>Importante:</strong> Todos os valores monetários são em <strong>centavos</strong>. 
+            Por exemplo, R$ 99,90 deve ser enviado como <code>9990</code>.
+          </div>
+        </div>
+      </section>
+
+      <!-- Auth Section -->
+      <section id="auth" class="section">
+        <h1>Autenticação</h1>
+        <p class="intro">
+          A API utiliza autenticação via API Key. Você pode obter sua API Key no painel administrativo.
+        </p>
+
+        <h2>Header de Autenticação</h2>
+        <p>Inclua sua API Key em todas as requisições:</p>
+        
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Header</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-bash">X-API-Key: sua_api_key_aqui</code></pre>
+        </div>
+
+        <h2>Exemplo de Requisição</h2>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">cURL</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-bash">curl -X POST https://api.blackcatpay.com.br/api/sales/create-sale \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -d '{"amount": 9990, "paymentMethod": "PIX", ...}'</code></pre>
+        </div>
+      </section>
+
+      <!-- Create Sale Section -->
+      <section id="create-sale" class="section">
+        <h1>Criar Venda</h1>
+        <p class="intro">
+          Cria uma nova transação de pagamento via PIX.
+        </p>
+
+        <div class="endpoint-header">
+          <span class="endpoint-method method-post">POST</span>
+          <span class="endpoint-url">/sales/create-sale</span>
+        </div>
+
+        <h3>Parâmetros do Body</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>amount</code></td>
+              <td>integer</td>
+              <td>Sim</td>
+              <td>Valor em centavos. Ex: 1000 = R$ 10,00</td>
+            </tr>
+            <tr>
+              <td><code>currency</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Moeda da transação. Default: <code>BRL</code></td>
+            </tr>
+            <tr>
+              <td><code>paymentMethod</code></td>
+              <td>string</td>
+              <td>Sim</td>
+              <td><code>pix</code></td>
+            </tr>
+            <tr>
+              <td><code>items</code></td>
+              <td>array</td>
+              <td>Sim</td>
+              <td>Lista de itens da venda (mínimo 1 item)</td>
+            </tr>
+            <tr>
+              <td><code>customer</code></td>
+              <td>object</td>
+              <td>Sim</td>
+              <td>Dados do cliente (ver abaixo)</td>
+            </tr>
+            <tr>
+              <td><code>pix</code></td>
+              <td>object</td>
+              <td>Não</td>
+              <td>Configurações específicas para PIX</td>
+            </tr>
+            <tr>
+              <td><code>shipping</code></td>
+              <td>object</td>
+              <td>Condicional</td>
+              <td>Endereço de entrega (obrigatório quando há produtos com <code>tangible: true</code>)</td>
+            </tr>
+            <tr>
+              <td><code>metadata</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Informações adicionais sobre a venda</td>
+            </tr>
+            <tr>
+              <td><code>postbackUrl</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>URL para receber notificações de webhook sobre mudanças de status</td>
+            </tr>
+            <tr>
+              <td><code>externalRef</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Seu identificador único para esta venda</td>
+            </tr>
+            <tr>
+              <td><code>utm_source</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Origem do tráfego (google, facebook, email, etc.)</td>
+            </tr>
+            <tr>
+              <td><code>utm_medium</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Meio de marketing (cpc, email, social, etc.)</td>
+            </tr>
+            <tr>
+              <td><code>utm_campaign</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Nome da campanha de marketing</td>
+            </tr>
+            <tr>
+              <td><code>utm_content</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Conteúdo específico do anúncio</td>
+            </tr>
+            <tr>
+              <td><code>utm_term</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Termo de pesquisa associado</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Objeto Items</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>title</code></td>
+              <td>string</td>
+              <td>Sim</td>
+              <td>Nome/descrição do item</td>
+            </tr>
+            <tr>
+              <td><code>unitPrice</code></td>
+              <td>integer</td>
+              <td>Sim</td>
+              <td>Preço unitário em centavos. Ex: 10000 = R$ 100,00</td>
+            </tr>
+            <tr>
+              <td><code>quantity</code></td>
+              <td>integer</td>
+              <td>Sim</td>
+              <td>Quantidade do item</td>
+            </tr>
+            <tr>
+              <td><code>tangible</code></td>
+              <td>boolean</td>
+              <td>Não</td>
+              <td>Se é um produto físico (<code>true</code>) ou digital (<code>false</code>). Default: <code>false</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Objeto Customer</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>name</code></td>
+              <td>string</td>
+              <td>Sim</td>
+              <td>Nome completo do cliente</td>
+            </tr>
+            <tr>
+              <td><code>email</code></td>
+              <td>string</td>
+              <td>Sim</td>
+              <td>E-mail do cliente</td>
+            </tr>
+            <tr>
+              <td><code>phone</code></td>
+              <td>string</td>
+              <td>Sim</td>
+              <td>Telefone (apenas números)</td>
+            </tr>
+            <tr>
+              <td><code>document</code></td>
+              <td>object</td>
+              <td>Sim</td>
+              <td>Documento do cliente</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Objeto Document</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>number</code></td>
+              <td>string</td>
+              <td>Sim</td>
+              <td>Número do documento (apenas números)</td>
+            </tr>
+            <tr>
+              <td><code>type</code></td>
+              <td>string</td>
+              <td>Sim</td>
+              <td><code>cpf</code> ou <code>cnpj</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Objeto PIX</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>expiresInDays</code></td>
+              <td>integer</td>
+              <td>Não</td>
+              <td>Dias para expiração do PIX. Default: 1</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Objeto Shipping (Produtos Físicos)</h3>
+        <div class="alert alert-info">
+          <strong>�?�️ Obrigatório para produtos físicos:</strong> Quando algum item tiver <code>tangible: true</code>, o objeto <code>shipping</code> se torna obrigatório.
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>name</code></td>
+              <td>string</td>
+              <td>Sim*</td>
+              <td>Nome do destinatário para entrega</td>
+            </tr>
+            <tr>
+              <td><code>street</code></td>
+              <td>string</td>
+              <td>Sim*</td>
+              <td>Rua/Logradouro do endereço de entrega</td>
+            </tr>
+            <tr>
+              <td><code>number</code></td>
+              <td>string</td>
+              <td>Sim*</td>
+              <td>Número do endereço</td>
+            </tr>
+            <tr>
+              <td><code>complement</code></td>
+              <td>string</td>
+              <td>Não</td>
+              <td>Complemento (apto, bloco, etc.)</td>
+            </tr>
+            <tr>
+              <td><code>neighborhood</code></td>
+              <td>string</td>
+              <td>Sim*</td>
+              <td>Bairro</td>
+            </tr>
+            <tr>
+              <td><code>city</code></td>
+              <td>string</td>
+              <td>Sim*</td>
+              <td>Cidade</td>
+            </tr>
+            <tr>
+              <td><code>state</code></td>
+              <td>string</td>
+              <td>Sim*</td>
+              <td>Estado (UF) - 2 caracteres. Ex: SP, RJ</td>
+            </tr>
+            <tr>
+              <td><code>zipCode</code></td>
+              <td>string</td>
+              <td>Sim*</td>
+              <td>CEP (apenas números)</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="color: var(--text-muted); font-size: 14px; margin-top: 8px;">
+          * Obrigatório apenas quando há produtos com <code>tangible: true</code>
+        </p>
+
+        <h3>�??? Campos UTM para Analytics</h3>
+        <div class="alert alert-info">
+          <strong>�??? Rastreamento de Campanhas:</strong> Use os campos UTM para rastrear a origem das suas vendas e medir o ROI das suas campanhas de marketing.
+        </div>
+        
+        <p>Todos os campos UTM são <strong>opcionais</strong> e serão armazenados no <code>metadata</code> da transação:</p>
+        
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Descrição</th>
+              <th>Exemplo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>utm_source</code></td>
+              <td>Origem do tráfego</td>
+              <td>google, facebook, email, newsletter</td>
+            </tr>
+            <tr>
+              <td><code>utm_medium</code></td>
+              <td>Meio de marketing</td>
+              <td>cpc, email, social, banner</td>
+            </tr>
+            <tr>
+              <td><code>utm_campaign</code></td>
+              <td>Nome da campanha</td>
+              <td>black_friday_2024, lancamento_produto</td>
+            </tr>
+            <tr>
+              <td><code>utm_content</code></td>
+              <td>Conteúdo específico</td>
+              <td>banner_principal, video_demo</td>
+            </tr>
+            <tr>
+              <td><code>utm_term</code></td>
+              <td>Termo de pesquisa</td>
+              <td>curso_javascript, pagamento_pix</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="alert alert-warning">
+          <strong>�??� Armazenamento:</strong> Os dados UTM ficam em <code>transaction.metadata.utm</code> e são preservados junto com outros metadados existentes.
+        </div>
+
+        <h3>Exemplos de Código</h3>
+
+        <div class="alert alert-info">
+          <strong>�??� Dica:</strong> Os exemplos abaixo mostram uma venda de produto <strong>digital</strong>. 
+          Para produtos <strong>físicos</strong> (<code>tangible: true</code>), você deve adicionar o objeto <code>shipping</code> 
+          com todos os campos de endereço (name, street, number, neighborhood, city, state, zipCode).
+        </div>
+
+        <!-- Code Examples Tabs -->
+        <div class="code-tabs">
+          <button class="code-tab active" onclick="switchCodeTab('create-sale', 'curl', this)">cURL</button>
+          <button class="code-tab" onclick="switchCodeTab('create-sale', 'typescript', this)">TypeScript</button>
+          <button class="code-tab" onclick="switchCodeTab('create-sale', 'javascript', this)">JavaScript</button>
+          <button class="code-tab" onclick="switchCodeTab('create-sale', 'php', this)">PHP</button>
+        </div>
+
+        <!-- cURL -->
+        <div id="create-sale-curl" class="code-example active">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">cURL</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/sales/create-sale" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -d '{
+    "amount": 1000,
+    "currency": "BRL",
+    "paymentMethod": "pix",
+    "items": [
+      {
+        "title": "Curso de JavaScript Avançado",
+        "quantity": 1,
+        "tangible": false
+      }
+    ],
+    "customer": {
+      "name": "João da Silva",
+      "email": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="4923262826092c24282025672a2624">[email&#160;protected]</a>",
+      "phone": "11999999999",
+      "document": {
+        "number": "12345678901",
+        "type": "cpf"
+      }
+    },
+    "pix": {
+      "expiresInDays": 2
+    },
+    "postbackUrl": "https://meusite.com/webhook/payment",
+    "metadata": "Primeira compra do cliente",
+    "externalRef": "ORDER-2024-001",
+    "utm_source": "google",
+    "utm_medium": "cpc",
+    "utm_campaign": "lancamento_2024",
+    "utm_content": "banner_home",
+    "utm_term": "curso_javascript"
+  }'</code></pre>
+          </div>
+        </div>
+
+        <!-- TypeScript -->
+        <div id="create-sale-typescript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">TypeScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-typescript">interface CreateSaleRequest {
+  amount: number;
+  currency: string;
+  paymentMethod: string;
+  items: Array<{
+    title: string;
+    quantity: number;
+    tangible: boolean;
+  }>;
+  customer: {
+    name: string;
+    email: string;
+    phone: string;
+    document: {
+      number: string;
+      type: 'cpf' | 'cnpj';
+    };
+  };
+  pix?: {
+    expiresInDays: number;
+  };
+  postbackUrl?: string;
+  metadata?: string;
+  externalRef?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+}
+
+async function createSale(apiKey: string, data: CreateSaleRequest) {
+  const response = await fetch('https://api.blackcatpay.com.br/api/sales/create-sale', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-Key': apiKey
+    },
+    body: JSON.stringify(data)
+  });
+
+  return response.json();
+}
+
+// Exemplo de uso
+const sale = await createSale('sua_api_key_aqui', {
+  amount: 1000,
+  currency: 'BRL',
+  paymentMethod: 'pix',
+  items: [
+    {
+      title: 'Curso de JavaScript Avançado',
+      quantity: 1,
+      tangible: false
+    }
+  ],
+  customer: {
+    name: 'João da Silva',
+    email: '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="345e5b555b745159555d581a575b59">[email&#160;protected]</a>',
+    phone: '11999999999',
+    document: {
+      number: '12345678901',
+      type: 'cpf'
+    }
+  },
+  pix: {
+    expiresInDays: 2
+  },
+  metadata: 'Primeira compra do cliente',
+  postbackUrl: 'https://meusite.com/webhook/payment',
+  externalRef: 'ORDER-2024-001',
+  utm_source: 'google',
+  utm_medium: 'cpc',
+  utm_campaign: 'lancamento_2024',
+  utm_content: 'banner_home',
+  utm_term: 'curso_javascript'
+});
+
+console.log(sale);</code></pre>
+          </div>
+        </div>
+
+        <!-- JavaScript -->
+        <div id="create-sale-javascript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">JavaScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-javascript">async function createSale(apiKey, data) {
+  const response = await fetch('https://api.blackcatpay.com.br/api/sales/create-sale', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-Key': apiKey
+    },
+    body: JSON.stringify(data)
+  });
+
+  return response.json();
+}
+
+// Exemplo de uso
+const sale = await createSale('sua_api_key_aqui', {
+  amount: 1000,
+  currency: 'BRL',
+  paymentMethod: 'pix',
+  items: [
+    {
+      title: 'Curso de JavaScript Avançado',
+      quantity: 1,
+      tangible: false
+    }
+  ],
+  customer: {
+    name: 'João da Silva',
+    email: '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="402a2f212f00252d21292c6e232f2d">[email&#160;protected]</a>',
+    phone: '11999999999',
+    document: {
+      number: '12345678901',
+      type: 'cpf'
+    }
+  },
+  pix: {
+    expiresInDays: 2
+  },
+  postbackUrl: 'https://meusite.com/webhook/payment',
+  metadata: 'Primeira compra do cliente',
+  externalRef: 'ORDER-2024-001',
+  utm_source: 'google',
+  utm_medium: 'cpc',
+  utm_campaign: 'lancamento_2024',
+  utm_content: 'banner_home',
+  utm_term: 'curso_javascript'
+});
+
+console.log(sale);</code></pre>
+          </div>
+        </div>
+
+        <!-- PHP -->
+        <div id="create-sale-php" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">PHP</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-php">&lt;?php
+
+function createSale($apiKey, $data) {
+    $ch = curl_init();
+    
+    curl_setopt_array($ch, [
+        CURLOPT_URL => 'https://api.blackcatpay.com.br/api/sales/create-sale',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($data),
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-API-Key: ' . $apiKey
+        ]
+    ]);
+    
+    $response = curl_exec($ch);
+    curl_close($ch);
+    
+    return json_decode($response, true);
+}
+
+// Exemplo de uso
+$sale = createSale('sua_api_key_aqui', [
+    'amount' => 1000,
+    'currency' => 'BRL',
+    'paymentMethod' => 'pix',
+    'items' => [
+        [
+            'title' => 'Curso de JavaScript Avançado',
+            'quantity' => 1,
+            'tangible' => false
+        ]
+    ],
+    'customer' => [
+        'name' => 'João da Silva',
+        'email' => '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="7913161816391c14181015571a1614">[email&#160;protected]</a>',
+        'phone' => '11999999999',
+        'document' => [
+            'number' => '12345678901',
+            'type' => 'cpf'
+        ]
+    ],
+    'pix' => [
+        'expiresInDays' => 2
+    ],
+    'postbackUrl' => 'https://meusite.com/webhook/payment',
+    'metadata' => 'Primeira compra do cliente',
+    'externalRef' => 'ORDER-2024-001',
+    'utm_source' => 'google',
+    'utm_medium' => 'cpc',
+    'utm_campaign' => 'lancamento_2024',
+    'utm_content' => 'banner_home',
+    'utm_term' => 'curso_javascript'
+]);
+
+print_r($sale);</code></pre>
+          </div>
+        </div>
+
+        <h3>�??� Exemplo com Produto Físico</h3>
+        <p>Quando algum item tiver <code>tangible: true</code>, é obrigatório enviar os dados de endereço no campo <code>shipping</code>:</p>
+        
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Produto Físico com Endereço de Entrega</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/sales/create-sale" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -d '{
+    "amount": 15000,
+    "currency": "BRL",
+    "paymentMethod": "pix",
+    "items": [
+      {
+        "title": "Camiseta Personalizada",
+        "unitPrice": 12000,
+        "quantity": 1,
+        "tangible": true
+      },
+      {
+        "title": "Frete Correios",
+        "unitPrice": 3000,
+        "quantity": 1,
+        "tangible": false
+      }
+    ],
+    "customer": {
+      "name": "Carlos Oliveira",
+      "email": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="7f1c1e0d13100c3f1a121e1613511c1012">[email&#160;protected]</a>",
+      "phone": "11988887777",
+      "document": {
+        "number": "12345678901",
+        "type": "cpf"
+      }
+    },
+    "shipping": {
+      "name": "Carlos Oliveira",
+      "street": "Rua das Flores",
+      "number": "123",
+      "complement": "Apto 45",
+      "neighborhood": "Centro",
+      "city": "São Paulo",
+      "state": "SP",
+      "zipCode": "01234567"
+    },
+    "pix": {
+      "expiresInDays": 2
+    },
+    "postbackUrl": "https://meusite.com/webhook/payment",
+    "externalRef": "ORDER-2024-002",
+    "utm_source": "facebook",
+    "utm_medium": "social",
+    "utm_campaign": "produtos_fisicos_2024"
+  }'</code></pre>
+        </div>
+
+        <h3>Response - 201 Created</h3>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Sucesso</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-json">{
+  "success": true,
+  "data": {
+    "transactionId": "TXN-1733654321-ABC123",
+    "status": "PENDING",
+    "paymentMethod": "pix",
+    "amount": 1000,
+    "netAmount": 970,
+    "fees": 30,
+    "invoiceUrl": "https://blackcat.squarify.co/checkout/TXN-1733654321-ABC123",
+    "createdAt": "2025-12-08T10:30:00.000Z",
+    "paymentData": {
+      "qrCode": "00020126580014br.gov.bcb.pix...",
+      "qrCodeBase64": "data:image/png;base64,...",
+      "copyPaste": "00020126580014br.gov.bcb.pix...",
+      "expiresAt": "2025-12-10T10:30:00.000Z"
+    }
+  }
+}</code></pre>
+        </div>
+
+        <h4>Campos da Resposta</h4>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>transactionId</code></td>
+              <td>string</td>
+              <td>ID único da transação</td>
+            </tr>
+            <tr>
+              <td><code>status</code></td>
+              <td>string</td>
+              <td>Status da transação: <code>PENDING</code>, <code>PAID</code>, <code>CANCELLED</code></td>
+            </tr>
+            <tr>
+              <td><code>paymentMethod</code></td>
+              <td>string</td>
+              <td>Método de pagamento utilizado</td>
+            </tr>
+            <tr>
+              <td><code>amount</code></td>
+              <td>integer</td>
+              <td>Valor bruto em centavos</td>
+            </tr>
+            <tr>
+              <td><code>netAmount</code></td>
+              <td>integer</td>
+              <td>Valor líquido em centavos (após taxas)</td>
+            </tr>
+            <tr>
+              <td><code>fees</code></td>
+              <td>integer</td>
+              <td>Taxas cobradas em centavos</td>
+            </tr>
+            <tr>
+              <td><code>invoiceUrl</code></td>
+              <td>string</td>
+              <td>URL para visualização da fatura pelo cliente</td>
+            </tr>
+            <tr>
+              <td><code>paymentData</code></td>
+              <td>object</td>
+              <td>Dados específicos do método de pagamento (QR Code para PIX)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Response - 400 Bad Request</h3>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Erro de Validação</span>
+          </div>
+          <pre><code class="language-json">{
+  "success": false,
+  "message": "Dados inválidos",
+  "error": "O campo 'items' é obrigatório e deve conter ao menos 1 item"
+}</code></pre>
+        </div>
+      </section>
+
+      <!-- Get Status Section -->
+      <section id="get-status" class="section">
+        <h1>Consultar Status</h1>
+        <p class="intro">
+          Consulta o status atual de uma transação pelo ID.
+        </p>
+
+        <div class="endpoint-header">
+          <span class="endpoint-method method-get">GET</span>
+          <span class="endpoint-url">/sales/{transactionId}/status</span>
+        </div>
+
+        <h3>Parâmetros de URL</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Parâmetro</th>
+              <th>Tipo</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>transactionId</code></td>
+              <td>string</td>
+              <td>ID da transação retornado na criação</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Exemplos de Código</h3>
+
+        <!-- Code Examples Tabs -->
+        <div class="code-tabs">
+          <button class="code-tab active" onclick="switchCodeTab('get-status', 'curl', this)">cURL</button>
+          <button class="code-tab" onclick="switchCodeTab('get-status', 'typescript', this)">TypeScript</button>
+          <button class="code-tab" onclick="switchCodeTab('get-status', 'javascript', this)">JavaScript</button>
+          <button class="code-tab" onclick="switchCodeTab('get-status', 'php', this)">PHP</button>
+        </div>
+
+        <!-- cURL -->
+        <div id="get-status-curl" class="code-example active">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">cURL</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-bash">curl -X GET "https://api.blackcatpay.com.br/api/sales/TXN-1733654321-ABC123/status" \
+  -H "X-API-Key: sua_api_key_aqui"</code></pre>
+          </div>
+        </div>
+
+        <!-- TypeScript -->
+        <div id="get-status-typescript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">TypeScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-typescript">interface TransactionStatus {
+  success: boolean;
+  data: {
+    transactionId: string;
+    status: 'PENDING' | 'PAID' | 'CANCELLED' | 'REFUNDED';
+    paymentMethod: string;
+    amount: number;
+    netAmount: number;
+    fees: number;
+    paidAt?: string;
+    endToEndId?: string;
+  };
+}
+
+async function getTransactionStatus(apiKey: string, transactionId: string): Promise&lt;TransactionStatus&gt; {
+  const response = await fetch(
+    `https://api.blackcatpay.com.br/api/sales/${transactionId}/status`,
+    {
+      method: 'GET',
+      headers: {
+        'X-API-Key': apiKey
+      }
+    }
+  );
+
+  return response.json();
+}
+
+// Exemplo de uso
+const status = await getTransactionStatus('sua_api_key_aqui', 'TXN-1733654321-ABC123');
+console.log(status.data.status); // 'PAID'</code></pre>
+          </div>
+        </div>
+
+        <!-- JavaScript -->
+        <div id="get-status-javascript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">JavaScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-javascript">async function getTransactionStatus(apiKey, transactionId) {
+  const response = await fetch(
+    `https://api.blackcatpay.com.br/api/sales/${transactionId}/status`,
+    {
+      method: 'GET',
+      headers: {
+        'X-API-Key': apiKey
+      }
+    }
+  );
+
+  return response.json();
+}
+
+// Exemplo de uso
+const status = await getTransactionStatus('sua_api_key_aqui', 'TXN-1733654321-ABC123');
+console.log(status.data.status); // 'PAID'</code></pre>
+          </div>
+        </div>
+
+        <!-- PHP -->
+        <div id="get-status-php" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">PHP</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-php">&lt;?php
+
+function getTransactionStatus($apiKey, $transactionId) {
+    $ch = curl_init();
+    
+    curl_setopt_array($ch, [
+        CURLOPT_URL => "https://api.blackcatpay.com.br/api/sales/{$transactionId}/status",
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => [
+            'X-API-Key: ' . $apiKey
+        ]
+    ]);
+    
+    $response = curl_exec($ch);
+    curl_close($ch);
+    
+    return json_decode($response, true);
+}
+
+// Exemplo de uso
+$status = getTransactionStatus('sua_api_key_aqui', 'TXN-1733654321-ABC123');
+echo $status['data']['status']; // 'PAID'</code></pre>
+          </div>
+        </div>
+
+        <h3>Status Possíveis</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge badge-warning">PENDING</span></td>
+              <td>Aguardando pagamento</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-success">PAID</span></td>
+              <td>Pagamento confirmado</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-error">CANCELLED</span></td>
+              <td>Transação cancelada ou expirada</td>
+            </tr>
+            <tr>
+              <td><span class="badge badge-info">REFUNDED</span></td>
+              <td>Pagamento estornado</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Response - 200 OK</h3>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Sucesso</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-json">{
+  "success": true,
+  "data": {
+    "transactionId": "TXN-1733654321-ABC123",
+    "status": "PAID",
+    "paymentMethod": "PIX",
+    "amount": 1000,
+    "netAmount": 970,
+    "fees": 30,
+    "paidAt": "2025-12-08T10:35:00.000Z",
+    "endToEndId": "E12345678202312081035XYZ123"
+  }
+}</code></pre>
+        </div>
+      </section>
+
+      <!-- Seller Section -->
+      <section id="seller" class="section">
+        <h1>Dados do Vendedor</h1>
+        <p class="intro">
+          Retorna informações básicas da empresa associada à API Key, como nome, CNPJ e logo.
+          �?til para personalizar interfaces de checkout e identificar o vendedor.
+        </p>
+
+        <div class="endpoint-header">
+          <span class="endpoint-method method-get">GET</span>
+          <span class="endpoint-url">/sales/seller</span>
+        </div>
+
+        <h3>Resposta</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>success</code></td>
+              <td>boolean</td>
+              <td>Indica se a requisição foi bem-sucedida</td>
+            </tr>
+            <tr>
+              <td><code>data.name</code></td>
+              <td>string</td>
+              <td>Nome fantasia da empresa</td>
+            </tr>
+            <tr>
+              <td><code>data.legalName</code></td>
+              <td>string</td>
+              <td>Razão social completa da empresa</td>
+            </tr>
+            <tr>
+              <td><code>data.cnpj</code></td>
+              <td>string</td>
+              <td>CNPJ formatado (XX.XXX.XXX/XXXX-XX)</td>
+            </tr>
+            <tr>
+              <td><code>data.logo</code></td>
+              <td>string|null</td>
+              <td>URL do logotipo da empresa (null se não configurado)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Exemplo de Resposta</h3>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Resposta JSON</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-json">{
+  "success": true,
+  "data": {
+    "name": "Tech Store",
+    "legalName": "Tech Store Comércio Ltda",
+    "cnpj": "12.345.678/0001-90",
+    "logo": "https://cdn.exemplo.com/logos/techstore.png"
+  }
+}</code></pre>
+        </div>
+
+        <h3>Exemplos de Código</h3>
+
+        <!-- Code Examples Tabs -->
+        <div class="code-tabs">
+          <button class="code-tab active" onclick="switchCodeTab('seller', 'curl', this)">cURL</button>
+          <button class="code-tab" onclick="switchCodeTab('seller', 'typescript', this)">TypeScript</button>
+          <button class="code-tab" onclick="switchCodeTab('seller', 'javascript', this)">JavaScript</button>
+          <button class="code-tab" onclick="switchCodeTab('seller', 'php', this)">PHP</button>
+        </div>
+
+        <!-- cURL -->
+        <div id="seller-curl" class="code-example active">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">cURL</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-bash">curl -X GET "https://api.blackcatpay.com.br/api/sales/seller" \
+  -H "X-API-Key: sua_api_key_aqui"</code></pre>
+          </div>
+        </div>
+
+        <!-- TypeScript -->
+        <div id="seller-typescript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">TypeScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-typescript">interface SellerResponse {
+  success: boolean;
+  data: {
+    name: string;
+    legalName: string;
+    cnpj: string;
+    logo: string | null;
+  };
+}
+
+async function getSellerInfo(): Promise<SellerResponse> {
+  const response = await fetch('https://api.blackcatpay.com.br/api/sales/seller', {
+    method: 'GET',
+    headers: {
+      'X-API-Key': 'sua_api_key_aqui',
+      'Content-Type': 'application/json'
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP error! status: ${response.status}`);
+  }
+
+  return await response.json();
+}
+
+// Uso
+getSellerInfo()
+  .then(data => {
+    console.log('Dados do vendedor:', data.data);
+    console.log('Nome fantasia:', data.data.name);
+    console.log('CNPJ:', data.data.cnpj);
+  })
+  .catch(error => console.error('Erro:', error));</code></pre>
+          </div>
+        </div>
+
+        <!-- JavaScript -->
+        <div id="seller-javascript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">JavaScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-javascript">async function getSellerInfo() {
+  try {
+    const response = await fetch('https://api.blackcatpay.com.br/api/sales/seller', {
+      method: 'GET',
+      headers: {
+        'Authorization': 'Bearer sua_api_key_aqui',
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const data = await response.json();
+    
+    // Exibir informações do vendedor no checkout
+    document.getElementById('seller-name').textContent = data.data.name;
+    document.getElementById('seller-cnpj').textContent = data.data.cnpj;
+    
+    if (data.data.logo) {
+      document.getElementById('seller-logo').src = data.data.logo;
+    }
+    
+    return data;
+  } catch (error) {
+    console.error('Erro ao buscar dados do vendedor:', error);
+    throw error;
+  }
+}
+
+// Carregar dados quando a página carrega
+document.addEventListener('DOMContentLoaded', () => {
+  getSellerInfo();
+});</code></pre>
+          </div>
+        </div>
+
+        <!-- PHP -->
+        <div id="seller-php" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">PHP</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-php"><?php
+
+function getSellerInfo($apiKey) {
+    $ch = curl_init();
+    
+    curl_setopt_array($ch, [
+        CURLOPT_URL => 'https://api.blackcatpay.com.br/api/sales/seller',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => [
+            'X-API-Key: ' . $apiKey,
+            'Content-Type: application/json'
+        ]
+    ]);
+    
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    
+    if (curl_error($ch)) {
+        throw new Exception('Erro na requisição: ' . curl_error($ch));
+    }
+    
+    curl_close($ch);
+    
+    if ($httpCode !== 200) {
+        throw new Exception("Erro HTTP: $httpCode");
+    }
+    
+    return json_decode($response, true);
+}
+
+try {
+    $apiKey = 'sua_api_key_aqui';
+    $sellerData = getSellerInfo($apiKey);
+    
+    echo "Nome fantasia: " . $sellerData['data']['name'] . "\n";
+    echo "Razão social: " . $sellerData['data']['legalName'] . "\n";
+    echo "CNPJ: " . $sellerData['data']['cnpj'] . "\n";
+    
+    if ($sellerData['data']['logo']) {
+        echo "Logo: " . $sellerData['data']['logo'] . "\n";
+    }
+    
+} catch (Exception $e) {
+    echo "Erro: " . $e->getMessage() . "\n";
+}
+
+?></code></pre>
+          </div>
+        </div>
+
+        <div class="alert alert-info">
+          <span class="alert-icon">�??�</span>
+          <div>
+            <strong>Dica:</strong> Use este endpoint para personalizar a interface de checkout 
+            com os dados da sua empresa, criando uma experiência mais profissional para seus clientes.
+          </div>
+        </div>
+      </section>
+
+      <!-- Card Payment (3DS) Section -->
+      <section id="card-payment" class="section">
+        <h1>Pagamento por Cartão (3DS)</h1>
+        <p class="intro">Fluxo genérico e completo para pagamentos por cartão com 3DS �?? pensado para integrações server-to-server (API) e independente da adquirente.</p>
+
+        <h2>Criar Venda com Cartão</h2>
+        <div class="endpoint-header">
+          <span class="endpoint-method method-post">POST</span>
+          <span class="endpoint-url">/sales/create-sale</span>
+        </div>
+
+        <p>O mesmo endpoint usado para PIX também aceita pagamentos com cartão. Quando 3DS for necessário, a resposta incluirá um objeto <code>threeDS</code> com as informações para completar a autenticação.</p>
+
+        <h3>Parâmetros do Body (adicionais para cartão)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>paymentMethod</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td><code>credit_card</code> ou <code>debit_card</code></td>
+            </tr>
+            <tr>
+              <td><code>card</code></td>
+              <td>object</td>
+              <td>�?? Sim</td>
+              <td>Objeto com informações do cartão</td>
+            </tr>
+            <tr>
+              <td><code>card.number</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Número do cartão (sem espaços)</td>
+            </tr>
+            <tr>
+              <td><code>card.holderName</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Nome impresso no cartão</td>
+            </tr>
+            <tr>
+              <td><code>card.expiryMonth</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Mês de validade (formato: "12")</td>
+            </tr>
+            <tr>
+              <td><code>card.expiryYear</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Ano de validade (formato: "2028")</td>
+            </tr>
+            <tr>
+              <td><code>card.cvv</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Código de segurança (3 ou 4 dígitos). <strong>Nunca armazene este valor!</strong></td>
+            </tr>
+            <tr>
+              <td><code>card.installments</code></td>
+              <td>number</td>
+              <td>�? Não</td>
+              <td>Número de parcelas (padrão: 1)</td>
+            </tr>
+            <tr>
+              <td><code>items</code></td>
+              <td>array</td>
+              <td>�?? Sim</td>
+              <td>Lista de itens da compra</td>
+            </tr>
+            <tr>
+              <td><code>device</code></td>
+              <td>object</td>
+              <td>�?� Recomendado</td>
+              <td>Informações do dispositivo/navegador para 3DS</td>
+            </tr>
+            <tr>
+              <td><code>postbackUrl</code></td>
+              <td>string</td>
+              <td>�? Não</td>
+              <td>URL para receber notificações (recomendado)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Informações de Device (para 3DS)</h3>
+        <p>O objeto <code>device</code> contém informações do navegador/dispositivo do cliente, essenciais para o 3D Secure:</p>
+        
+        <div class="code-block">
+          <div class="code-header"><span class="code-title">Exemplo de Device Object</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+          <pre><code class="language-json">{
+  "device": {
+    "http_browser_language": "pt-BR",
+    "http_browser_color_depth": 24,
+    "http_browser_screen_height": 1080,
+    "http_browser_screen_width": 1920,
+    "http_browser_time_difference": -180,
+    "http_browser_java_enabled": false,
+    "http_browser_javascript_enabled": true,
+    "user_agent": "Mozilla/5.0..."
+  }
+}</code></pre>
+        </div>
+
+        <div class="alert alert-success">
+          <span class="alert-icon">�??�</span>
+          <div>
+            <strong>Dica:</strong> Quanto mais informações de device você enviar, maior a chance de aprovação sem desafio 3DS 
+            (autenticação frictionless). Isso melhora a experiência do usuário.
+          </div>
+        </div>
+
+        <h3>Exemplo de Requisição</h3>
+        <div class="code-block">
+          <div class="code-header"><span class="code-title">cURL</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+          <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/sales/create-sale" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -d '{
+  "amount": 29900,
+  "paymentMethod": "credit_card",
+  "customer": {
+    "name": "João Silva",
+    "email": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="43292c222c03263b222e332f266d202c2e">[email&#160;protected]</a>",
+    "phone": "11999999999",
+    "document": {
+      "type": "cpf",
+      "number": "12345678901"
+    }
+  },
+  "card": {
+    "number": "4111111111111111",
+    "holderName": "JOAO SILVA",
+    "expiryMonth": "12",
+    "expiryYear": "2028",
+    "cvv": "123",
+    "installments": 1
+  },
+  "items": [
+    {
+      "title": "Produto Exemplo",
+      "quantity": 1,
+      "unitPrice": 29900,
+      "tangible": false
+    }
+  ],
+  "device": {
+    "http_browser_language": "pt-BR",
+    "http_browser_color_depth": 24
+  },
+  "postbackUrl": "https://seu-site.com/webhook"
+}'</code></pre>
+        </div>
+
+        <h3>Respostas</h3>
+        
+        <div class="response-tabs">
+          <button class="tab-btn success active" onclick="showTab('card-success', this)">200 - Pagamento Aprovado</button>
+          <button class="tab-btn" onclick="showTab('card-3ds', this)">200 - 3DS Necessário</button>
+          <button class="tab-btn error" onclick="showTab('card-refused', this)">200 - Recusado</button>
+        </div>
+
+        <div id="card-success" class="tab-content active">
+          <div class="code-block">
+            <div class="code-header"><span class="code-title">Pagamento aprovado imediatamente</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+            <pre><code class="language-json">{
+  "success": true,
+  "data": {
+    "transactionId": "TRX1234567890",
+    "status": "PAID",
+    "paymentMethod": "credit_card",
+    "amount": 29900,
+    "createdAt": "2026-02-19T10:00:00.000Z",
+    "paymentData": {
+      "authorizationCode": "ABC123",
+      "nsu": "123456",
+      "tid": "789012",
+      "installments": 1,
+      "cardBrand": "Visa",
+      "lastDigits": "1111"
+    }
+  }
+}</code></pre>
+          </div>
+        </div>
+
+        <div id="card-3ds" class="tab-content">
+          <div class="code-block">
+            <div class="code-header"><span class="code-title">Quando 3DS é necessário</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+            <pre><code class="language-json">{
+  "success": true,
+  "data": {
+    "transactionId": "TRX1234567890",
+    "status": "PENDING_3DS",
+    "threeDS": {
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      "start": {
+        "id": "auth_abc123",
+        "status": "pending",
+        "acsUrl": "https://acs.creditt.com.br/challenge",
+        "acsPayload": {
+          "creq": "eyJtZXNzYWdlVHlwZSI6IkNSZXEi..."
+        }
+      }
+    }
+  }
+}</code></pre>
+          </div>
+          <div class="alert alert-warning">
+            <span class="alert-icon">�?�️</span>
+            <div>
+              <strong>Próximo passo:</strong> Quando receber este status, você precisa redirecionar o cliente para o <code>acsUrl</code> 
+              ou usar o endpoint <code>/api/transactions/complete-3ds</code> após receber o <code>token_challenge</code> do ACS.
+            </div>
+          </div>
+        </div>
+
+        <div id="card-refused" class="tab-content">
+          <div class="code-block">
+            <div class="code-header"><span class="code-title">Pagamento recusado</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+            <pre><code class="language-json">{
+  "success": true,
+  "data": {
+    "transactionId": "TRX1234567890",
+    "status": "FAILED",
+    "paymentMethod": "credit_card",
+    "refusedReason": {
+      "code": "51",
+      "description": "Insufficient funds"
+    }
+  }
+}</code></pre>
+          </div>
+        </div>
+
+        <h2>�??� Finalizar Autenticação 3DS</h2>
+        <p>
+          Quando você receber o status <code>PENDING_3DS</code>, existem duas formas de completar a autenticação:
+        </p>
+
+        <h3>Opção 1: Automática (Recomendada)</h3>
+        <p>
+          Configure o ACS/Uvvi para enviar o resultado diretamente para nosso webhook público. 
+          O pagamento será finalizado automaticamente e você receberá a notificação no seu <code>postbackUrl</code>.
+        </p>
+
+        <h3>Opção 2: Manual (via API)</h3>
+        <p>
+          Após o cliente completar o desafio 3DS no ACS, use este endpoint para finalizar o pagamento:
+        </p>
+
+        <div class="endpoint-header">
+          <span class="endpoint-method method-post">POST</span>
+          <span class="endpoint-url">/api/transactions/complete-3ds</span>
+        </div>
+
+        <div class="alert alert-info">
+          <span class="alert-icon">�???</span>
+          <div>
+            <strong>Autenticação:</strong> Este endpoint usa o mesmo header <code>X-API-Key</code> dos demais endpoints.
+          </div>
+        </div>
+
+        <h3>Parâmetros do Body</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>transactionId</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>ID da transação retornado no create-sale</td>
+            </tr>
+            <tr>
+              <td><code>token_challenge</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Token retornado pelo ACS após o challenge</td>
+            </tr>
+            <tr>
+              <td><code>card</code></td>
+              <td>object</td>
+              <td>�?? Sim</td>
+              <td>Informações do cartão</td>
+            </tr>
+            <tr>
+              <td><code>card.cvv</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Código de segurança do cartão</td>
+            </tr>
+            <tr>
+              <td><code>card.expirationMonth</code></td>
+              <td>number</td>
+              <td>�?? Sim</td>
+              <td>Mês de validade</td>
+            </tr>
+            <tr>
+              <td><code>card.expirationYear</code></td>
+              <td>number</td>
+              <td>�?? Sim</td>
+              <td>Ano de validade</td>
+            </tr>
+            <tr>
+              <td><code>card.holderName</code></td>
+              <td>string</td>
+              <td>�? Não</td>
+              <td>Nome do titular (se não foi enviado antes)</td>
+            </tr>
+            <tr>
+              <td><code>card.installments</code></td>
+              <td>number</td>
+              <td>�? Não</td>
+              <td>Número de parcelas (padrão: 1)</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Exemplo de Requisição</h3>
+        <div class="code-block">
+          <div class="code-header"><span class="code-title">cURL</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+          <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/transactions/complete-3ds" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -d '{
+  "transactionId": "TRX1234567890",
+  "token_challenge": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "card": {
+    "cvv": "123",
+    "expirationMonth": 12,
+    "expirationYear": 2028,
+    "holderName": "JOAO SILVA",
+    "installments": 1
+  }
+}'</code></pre>
+        </div>
+
+        <h3>Como funciona</h3>
+        <ol>
+          <li>Valida a transação e recupera o token 3DS salvo anteriormente</li>
+          <li>Chama a API Uvvi para trocar <code>token + token_challenge</code> pelos dados de autenticação (<code>threeDSData</code>)</li>
+          <li>Se autenticado com sucesso, cria o pagamento final na Uvvi com os dados 3DS</li>
+          <li>Atualiza o status da transação (PAID, FAILED, etc.)</li>
+          <li>Dispara o webhook para o <code>postbackUrl</code> configurado</li>
+        </ol>
+
+        <h2>�??? Webhook Público 3DS</h2>
+        <p>
+          Este é um endpoint <strong>público</strong> (sem autenticação) usado para receber o resultado do desafio 3DS diretamente do ACS/Uvvi.
+        </p>
+
+        <div class="endpoint-header">
+          <span class="endpoint-method method-post">POST</span>
+          <span class="endpoint-url">/webhooks/uvvipay-3ds-return</span>
+        </div>
+
+        <div class="alert alert-info">
+          <span class="alert-icon">�?�?</span>
+          <div>
+            <strong>Integração Automática:</strong> Configure este endpoint na plataforma Uvvi para receber 
+            automaticamente o resultado do 3DS. Isso elimina a necessidade do fluxo manual.
+          </div>
+        </div>
+
+        <h3>Como funciona</h3>
+        <p>Quando o ACS/Uvvi envia o resultado da autenticação para este endpoint:</p>
+        <ol>
+          <li>Identifica a transação usando <code>externalId</code>, <code>transactionId</code> ou <code>orderId</code></li>
+          <li>Recupera o token 3DS armazenado nos metadados da transação</li>
+          <li>Obtém os resultados da autenticação 3DS da Uvvi</li>
+          <li>Cria o pagamento final com os dados de autenticação (<code>threeDSData</code>)</li>
+          <li>Atualiza a transação e envia notificação para o seller via <code>postbackUrl</code></li>
+        </ol>
+
+        <div class="alert alert-success">
+          <span class="alert-icon">�??</span>
+          <div>
+            <strong>Recomendado:</strong> Esta é a forma mais simples de integração para sellers sem front-end. 
+            O fluxo é completamente automático.
+          </div>
+        </div>
+
+        <h3>Exemplos</h3>
+        <div class="code-tabs">
+          <button class="code-tab active" onclick="switchCodeTab('card-method', 'curl', this)">cURL</button>
+          <button class="code-tab" onclick="switchCodeTab('card-method', 'typescript', this)">TypeScript</button>
+        </div>
+
+        <div id="card-method-curl" class="code-example active">
+          <div class="code-block">
+            <div class="code-header"><span class="code-title">Criar venda (exemplo)</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+            <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/sales/create-sale" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -d '{"amount":10000,"paymentMethod":"credit_card","items":[{"title":"Produto","quantity":1,"unitPrice":10000}],"customer":{"name":"João","email":"<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="e78d888688a7829f868a978b82c984888a">[email&#160;protected]</a>","phone":"11999999999","document":{"type":"cpf","number":"12345678901"}},"device":{"http_browser_language":"pt-BR"},"postbackUrl":"https://seller.example.com/webhook"}'</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-header"><span class="code-title">Finalizar 3DS (seller)</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+            <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/transactions/complete-3ds" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -d '{"transactionId":"TRX123","token_challenge":"xyz789","card":{"cvv":"123","expirationMonth":12,"expirationYear":2028}}'</code></pre>
+          </div>
+        </div>
+
+        <div id="card-method-typescript" class="code-example">
+          <div class="code-block">
+            <div class="code-header"><span class="code-title">Criar venda (TypeScript)</span><button class="copy-btn" onclick="copyCode(this)">Copiar</button></div>
+            <pre><code class="language-typescript">async function createCardSale(apiKey: string) {
+  const res = await fetch('https://api.blackcatpay.com.br/api/sales/create-sale', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
+    body: JSON.stringify({
+      amount: 10000,
+      paymentMethod: 'credit_card',
+      items: [{ title: 'Produto', quantity: 1, unitPrice: 10000 }],
+      customer: { name: 'João', email: '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="c9a3a6a8a689acb1a8a4b9a5ace7aaa6a4">[email&#160;protected]</a>', phone: '11999999999', document: { type: 'cpf', number: '12345678901' } },
+      device: { http_browser_language: 'pt-BR' },
+      postbackUrl: 'https://seller.example.com/webhook'
+    })
+  });
+  return res.json();
+}
+/* Após receber resposta com threeDS.token, aguarde ACS ou finalize via /api/transactions/complete-3ds */</code></pre>
+          </div>
+        </div>
+
+        <h3>�??? Boas Práticas e Recomendações</h3>
+        
+        <div class="alert alert-info">
+          <span class="alert-icon">�?��</span>
+          <div>
+            <strong>Provider:</strong> A integração atual utiliza a <strong>Uvvi (Creditt)</strong> como processadora de pagamentos. 
+            O fluxo é agnóstico ao provedor - mudanças de adquirente não impactam sua integração.
+          </div>
+        </div>
+
+        <ul>
+          <li><strong>�??� Segurança:</strong>
+            <ul>
+              <li>Nunca armazene ou registre o CVV em logs ou banco de dados</li>
+              <li>Use sempre HTTPS para todas as requisições</li>
+              <li>Implemente rate limiting nas suas APIs para prevenir ataques</li>
+            </ul>
+          </li>
+          <li><strong>�?? Aprovação:</strong>
+            <ul>
+              <li>Envie o máximo de informações de <code>device</code> possível - isso aumenta as chances de aprovação sem desafio (frictionless 3DS)</li>
+              <li>Dados completos do cliente também melhoram a taxa de aprovação</li>
+            </ul>
+          </li>
+          <li><strong>�??? Notificações:</strong>
+            <ul>
+              <li>Configure sempre o <code>postbackUrl</code> para receber notificações de status</li>
+              <li>Implemente retry logic no webhook (responda 200 OK apenas após processar)</li>
+            </ul>
+          </li>
+          <li><strong>�??� Integração:</strong>
+            <ul>
+              <li>Prefira o fluxo automático (webhook público) para sellers sem front-end</li>
+              <li>Teste em ambiente de desenvolvimento antes de produção</li>
+              <li>Monitore taxas de aprovação e recusa para otimizar sua implementação</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3>�??? Status Possíveis</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Descrição</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>PENDING_3DS</code></td>
+              <td>Aguardando autenticação 3DS</td>
+              <td>Redirecionar para ACS ou aguardar webhook</td>
+            </tr>
+            <tr>
+              <td><code>PAID</code></td>
+              <td>Pagamento aprovado</td>
+              <td>Liberar produto/serviço</td>
+            </tr>
+            <tr>
+              <td><code>FAILED</code></td>
+              <td>Pagamento recusado</td>
+              <td>Verificar <code>refusedReason</code></td>
+            </tr>
+            <tr>
+              <td><code>PENDING</code></td>
+              <td>Processando pagamento</td>
+              <td>Aguardar atualização via webhook</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Create Withdrawal Section -->
+      <section id="create-withdrawal" class="section">
+        <h1>�??� Criar Saque</h1>
+        <p class="intro">
+          Cria uma nova solicitação de saque via PIX. Permite que você retire os fundos disponíveis da sua conta.
+        </p>
+
+        <div class="endpoint-header">
+          <span class="endpoint-method method-post">POST</span>
+          <span class="endpoint-url">/sales/create-withdrawal</span>
+        </div>
+
+        <div class="alert alert-info">
+          <span class="alert-icon">�??�</span>
+          <div>
+            <strong>Requisito:</strong> A empresa deve ter a funcionalidade de saques via API habilitada. 
+            Entre em contato com o suporte para ativar.
+          </div>
+        </div>
+
+        <h3>Parâmetros do Body</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Campo</th>
+              <th>Tipo</th>
+              <th>Obrigatório</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>amount</code></td>
+              <td>number</td>
+              <td>�?? Sim</td>
+              <td>Valor do saque <strong>em reais</strong> (ex: 100.50)</td>
+            </tr>
+            <tr>
+              <td><code>pixKey</code></td>
+              <td>string</td>
+              <td>�?? Sim</td>
+              <td>Chave PIX de destino</td>
+            </tr>
+            <tr>
+              <td><code>method</code></td>
+              <td>string</td>
+              <td>�? Não</td>
+              <td>Método de saque (padrão: "PIX")</td>
+            </tr>
+            <tr>
+              <td><code>pixKeyType</code></td>
+              <td>string</td>
+              <td>�? Não</td>
+              <td>Tipo da chave PIX (detectado automaticamente)</td>
+            </tr>
+            <tr>
+              <td><code>description</code></td>
+              <td>string</td>
+              <td>�? Não</td>
+              <td>Descrição opcional do saque</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="alert alert-success">
+          <span class="alert-icon">�??�</span>
+          <div>
+            <strong>Detecção Automática:</strong> Se você não informar o <code>pixKeyType</code>, 
+            nossa API detecta automaticamente baseado no formato da chave (CPF, CNPJ, Email, Telefone, UUID).
+          </div>
+        </div>
+
+        <h3>Tipos de Chave PIX</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Tipo</th>
+              <th>Formato</th>
+              <th>Exemplo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>EMAIL</code></td>
+              <td>Email válido</td>
+              <td><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="6217111703100b0d22070f030b0e4c010d0f">[email&#160;protected]</a></td>
+            </tr>
+            <tr>
+              <td><code>CPF</code></td>
+              <td>11 dígitos</td>
+              <td>12345678901</td>
+            </tr>
+            <tr>
+              <td><code>CNPJ</code></td>
+              <td>14 dígitos</td>
+              <td>12345678000123</td>
+            </tr>
+            <tr>
+              <td><code>PHONE</code></td>
+              <td>Telefone brasileiro</td>
+              <td>+5521999999999</td>
+            </tr>
+            <tr>
+              <td><code>RANDOM</code></td>
+              <td>Chave aleatória (UUID)</td>
+              <td>123e4567-e89b-12d3-a456...</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Exemplos de Código</h3>
+
+        <!-- Code Examples Tabs -->
+        <div class="code-tabs">
+          <button class="code-tab active" onclick="switchCodeTab('create-withdrawal', 'curl', this)">cURL</button>
+          <button class="code-tab" onclick="switchCodeTab('create-withdrawal', 'typescript', this)">TypeScript</button>
+          <button class="code-tab" onclick="switchCodeTab('create-withdrawal', 'javascript', this)">JavaScript</button>
+          <button class="code-tab" onclick="switchCodeTab('create-withdrawal', 'php', this)">PHP</button>
+        </div>
+
+        <!-- cURL -->
+        <div id="create-withdrawal-curl" class="code-example active">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">cURL - Exemplo Simples</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/sales/create-withdrawal" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amount": 100.50,
+    "pixKey": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="e89d9b9d899a8187a88d85898184c68b8785">[email&#160;protected]</a>"
+  }'</code></pre>
+          </div>
+
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">cURL - Telefone</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-bash">curl -X POST "https://api.blackcatpay.com.br/api/sales/create-withdrawal" \
+  -H "X-API-Key: sua_api_key_aqui" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amount": 50.00,
+    "pixKey": "+5521999999999",
+    "description": "Saque via API"
+  }'</code></pre>
+          </div>
+        </div>
+
+        <!-- TypeScript -->
+        <div id="create-withdrawal-typescript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">TypeScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-typescript">interface WithdrawalRequest {
+  amount: number;     // Valor em reais
+  pixKey: string;     // Chave PIX
+  method?: string;    // Opcional (padrão: PIX)
+  pixKeyType?: string; // Opcional (detectado automaticamente)
+  description?: string; // Opcional
+}
+
+interface WithdrawalResponse {
+  success: boolean;
+  data: {
+    id: string;
+    amount: number;
+    amountFormatted: string;
+    status: 'PROCESSING' | 'PENDING' | 'COMPLETED' | 'CANCELLED';
+    // ... outros campos
+  };
+}
+
+const createWithdrawal = async (request: WithdrawalRequest): Promise<WithdrawalResponse> => {
+  const response = await fetch('https://api.blackcatpay.com.br/api/sales/create-withdrawal', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-Key': 'sua_api_key_aqui'
+    },
+    body: JSON.stringify(request)
+  });
+  
+  return response.json();
+};
+
+// Uso
+const result = await createWithdrawal({
+  amount: 100.50,
+  pixKey: '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="e491979185968d8ba48189858d88ca878b89">[email&#160;protected]</a>',
+  description: 'Saque automático'
+});
+
+console.log('Saque criado:', result.data.id);</code></pre>
+          </div>
+        </div>
+
+        <!-- JavaScript -->
+        <div id="create-withdrawal-javascript" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">JavaScript</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-javascript">const createWithdrawal = async (withdrawalData) => {
+  try {
+    const response = await fetch('https://api.blackcatpay.com.br/api/sales/create-withdrawal', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': 'sua_api_key_aqui'
+      },
+      body: JSON.stringify(withdrawalData)
+    });
+    
+    const result = await response.json();
+    
+    if (result.success) {
+      console.log('�?? Saque criado com sucesso!');
+      console.log('ID:', result.data.id);
+      console.log('Status:', result.data.status);
+      console.log('Valor líquido:', result.data.netAmountFormatted);
+    } else {
+      console.error('�? Erro ao criar saque:', result.message);
+    }
+    
+    return result;
+    
+  } catch (error) {
+    console.error('Erro na requisição:', error);
+    throw error;
+  }
+};
+
+// Exemplo de uso
+createWithdrawal({
+  amount: 75.00,
+  pixKey: '+5521987654321',
+  description: 'Saque de emergência'
+});</code></pre>
+          </div>
+        </div>
+
+        <!-- PHP -->
+        <div id="create-withdrawal-php" class="code-example">
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">PHP</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-php"><?php
+
+function createWithdrawal($apiKey, $withdrawalData) {
+    $url = 'https://api.blackcatpay.com.br/api/sales/create-withdrawal';
+    
+    $curl = curl_init();
+    curl_setopt_array($curl, [
+        CURLOPT_URL => $url,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => json_encode($withdrawalData),
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'X-API-Key: ' . $apiKey
+        ],
+    ]);
+    
+    $response = curl_exec($curl);
+    $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    curl_close($curl);
+    
+    if ($httpCode !== 200) {
+        throw new Exception("Erro HTTP: $httpCode");
+    }
+    
+    return json_decode($response, true);
+}
+
+try {
+    $apiKey = 'sua_api_key_aqui';
+    
+    $withdrawalData = [
+        'amount' => 100.50,
+        'pixKey' => '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="1f7a726f6d7a6c7e5f7a677a726f7370317c7072">[email&#160;protected]</a>',
+        'description' => 'Saque mensal'
+    ];
+    
+    $result = createWithdrawal($apiKey, $withdrawalData);
+    
+    if ($result['success']) {
+        echo "�?? Saque criado com sucesso!\n";
+        echo "ID: " . $result['data']['id'] . "\n";
+        echo "Status: " . $result['data']['status'] . "\n";
+        echo "Valor líquido: " . $result['data']['netAmountFormatted'] . "\n";
+    } else {
+        echo "�? Erro: " . $result['message'] . "\n";
+    }
+    
+} catch (Exception $e) {
+    echo "Erro na requisição: " . $e->getMessage() . "\n";
+}
+
+?></code></pre>
+          </div>
+        </div>
+
+        <h3>Exemplo de Resposta de Sucesso</h3>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Resposta JSON</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-json">{
+  "success": true,
+  "data": {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "amount": 100.50,
+    "amountFormatted": "R$ 100,50",
+    "fees": 2.50,
+    "feesFormatted": "R$ 2,50",
+    "netAmount": 98.00,
+    "netAmountFormatted": "R$ 98,00",
+    "method": "PIX",
+    "pixKeyType": "EMAIL",
+    "pixKey": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="7207010713001b1d32171f131b1e5c111d1f">[email&#160;protected]</a>",
+    "status": "PROCESSING",
+    "autoWithdrawal": true,
+    "createdAt": "2026-01-27T20:00:00.000Z",
+    "message": "Saque criado e enviado automaticamente para processamento."
+  }
+}</code></pre>
+        </div>
+
+        <h3>Possíveis Erros</h3>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Valor mínimo não atingido</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-json">{
+  "success": false,
+  "message": "Valor mínimo para saque é R$ 2,00"
+}</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Saldo insuficiente</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-json">{
+  "success": false,
+  "message": "Saldo insuficiente. Disponível para saque: R$ 45,30",
+  "data": {
+    "available": 45.30,
+    "requested": 100.00
+  }
+}</code></pre>
+        </div>
+
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">API não habilitada</span>
+            <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+          </div>
+          <pre><code class="language-json">{
+  "success": false,
+  "message": "Saques via API não estão habilitados para esta empresa. Entre em contato com o suporte."
+}</code></pre>
+        </div>
+
+        <div class="alert alert-warning">
+          <span class="alert-icon">�?�️</span>
+          <div>
+            <strong>Importante:</strong> 
+            <ul style="margin: 8px 0 0 0; padding-left: 20px;">
+              <li>Valores são informados em reais (formato decimal)</li>
+              <li>Taxas são automaticamente calculadas e deduzidas</li>
+              <li>Processamento pode ser automático ou manual</li>
+              <li>Existe valor mínimo configurável por empresa</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Webhooks Intro Section -->
+      <section id="webhooks-intro" class="section">
+        <h1>Webhooks</h1>
+        <p class="intro">
+          Webhooks permitem que você receba notificações em tempo real sobre eventos 
+          que acontecem na sua conta, como pagamentos confirmados e saques processados.
+        </p>
+
+        <h2>Como Funcionam</h2>
+        <p>
+          Quando um evento ocorre (ex: pagamento PIX confirmado), enviamos uma requisição 
+          POST para a URL que você configurou com os dados do evento.
+        </p>
+
+        <h2>Headers Enviados</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Header</th>
+              <th>Descrição</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Content-Type</code></td>
+              <td>application/json</td>
+            </tr>
+            <tr>
+              <td><code>X-Webhook-Event</code></td>
+              <td>Nome do evento (ex: transaction.paid)</td>
+            </tr>
+            <tr>
+              <td><code>X-Webhook-Source</code></td>
+              <td>blackcat-api</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>Boas Práticas</h2>
+        <div class="alert alert-info">
+          <span class="alert-icon">�??�</span>
+          <div>
+            <ul style="margin: 0; padding-left: 20px; color: var(--text-secondary);">
+              <li>Responda com status 200 em até 10 segundos</li>
+              <li>Processe os webhooks de forma assíncrona</li>
+              <li>Implemente idempotência usando o transactionId</li>
+              <li>Verifique se o status mudou antes de processar</li>
+            </ul>
+          </div>
+        </div>
+
+        <h2>Dados UTM nos Webhooks</h2>
+        <p>
+          Se dados UTM foram fornecidos na criação da transação, eles são automaticamente incluídos 
+          nos webhooks para que você possa rastrear a origem das suas vendas.
+        </p>
+        
+        <div class="alert alert-success">
+          <span class="alert-icon">�?��️</span>
+          <div>
+            <strong>Campos UTM Disponíveis:</strong>
+            <ul style="margin: 5px 0 0 0; padding-left: 20px; color: var(--text-secondary);">
+              <li><strong>utm_source:</strong> Origem do tráfego (google, facebook, newsletter)</li>
+              <li><strong>utm_medium:</strong> Meio utilizado (cpc, email, organic)</li>
+              <li><strong>utm_campaign:</strong> Nome da campanha (promo_janeiro, black_friday)</li>
+              <li><strong>utm_content:</strong> Conteúdo específico (banner_top, link_footer)</li>
+              <li><strong>utm_term:</strong> Termo de pesquisa (pagamento_pix, checkout)</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Webhook Events Section -->
+      <section id="webhook-events" class="section">
+        <h1>Eventos de Webhook</h1>
+        <p class="intro">
+          Lista de todos os eventos disponíveis e exemplos de payload.
+        </p>
+
+        <!-- transaction.created -->
+        <div class="webhook-card">
+          <div class="webhook-card-header">
+            <span class="webhook-event-name">transaction.created</span>
+            <span class="badge badge-info">Transação</span>
+          </div>
+          <p class="webhook-description">
+            Disparado quando uma nova transação é criada.
+          </p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">Payload</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-json">{
+  "event": "transaction.created",
+  "timestamp": "2025-12-08T10:30:00.000Z",
+  "transactionId": "TXN-1733654321-ABC123",
+  "externalReference": "ORDER-12345",
+  "status": "PENDING",
+  "amount": 9990,
+  "netAmount": 9691,
+  "fees": 299,
+  "paymentMethod": "PIX",
+  "acquirer": "payzu",
+  "customer": {
+    "name": "João da Silva",
+    "email": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="85efeae4eac5e0e8e4ece9abe6eae8">[email&#160;protected]</a>"
+  },
+  "utm": {
+    "utm_source": "google",
+    "utm_medium": "cpc",
+    "utm_campaign": "promo_janeiro",
+    "utm_content": "banner_top",
+    "utm_term": "pagamento_pix"
+  }
+}</code></pre>
+          </div>
+        </div>
+
+        <!-- transaction.paid -->
+        <div class="webhook-card">
+          <div class="webhook-card-header">
+            <span class="webhook-event-name">transaction.paid</span>
+            <span class="badge badge-success">Transação</span>
+          </div>
+          <p class="webhook-description">
+            Disparado quando um pagamento é confirmado.
+          </p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">Payload</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-json">{
+  "event": "transaction.paid",
+  "timestamp": "2025-12-08T10:35:00.000Z",
+  "transactionId": "TXN-1733654321-ABC123",
+  "externalReference": "ORDER-12345",
+  "status": "PAID",
+  "amount": 9990,
+  "netAmount": 9691,
+  "fees": 299,
+  "paymentMethod": "PIX",
+  "acquirer": "payzu",
+  "acquirerTransactionId": "pix_abc123def456",
+  "paidAt": "2025-12-08T10:35:00.000Z",
+  "endToEndId": "E12345678202312081035XYZ123",
+  "customer": {
+    "name": "João da Silva",
+    "email": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="066c69676946636b676f6a2865696b">[email&#160;protected]</a>"
+  },
+  "utm": {
+    "utm_source": "google",
+    "utm_medium": "cpc",
+    "utm_campaign": "promo_janeiro",
+    "utm_content": "banner_top",
+    "utm_term": "pagamento_pix"
+  }
+}</code></pre>
+          </div>
+        </div>
+
+        <!-- transaction.failed -->
+        <div class="webhook-card">
+          <div class="webhook-card-header">
+            <span class="webhook-event-name">transaction.failed</span>
+            <span class="badge badge-error">Transação</span>
+          </div>
+          <p class="webhook-description">
+            Disparado quando uma transação falha ou expira.
+          </p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">Payload</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-json">{
+  "event": "transaction.failed",
+  "timestamp": "2025-12-08T11:30:00.000Z",
+  "transactionId": "TXN-1733654321-ABC123",
+  "externalReference": "ORDER-12345",
+  "status": "CANCELLED",
+  "amount": 9990,
+  "paymentMethod": "PIX",
+  "reason": "PIX expirado"
+}</code></pre>
+          </div>
+        </div>
+
+        <!-- withdrawal.created -->
+        <div class="webhook-card">
+          <div class="webhook-card-header">
+            <span class="webhook-event-name">withdrawal.created</span>
+            <span class="badge badge-info">Saque</span>
+          </div>
+          <p class="webhook-description">
+            Disparado quando um novo saque é solicitado.
+          </p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">Payload</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-json">{
+  "event": "withdrawal.created",
+  "timestamp": "2025-12-08T14:00:00.000Z",
+  "withdrawalId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "PENDING",
+  "amount": 50000,
+  "fees": 150,
+  "netAmount": 49850,
+  "method": "PIX",
+  "pixKeyType": "EMAIL",
+  "pixKey": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="6e0b031e1c0b1d0f2e0b030f0702400d0103">[email&#160;protected]</a>",
+  "createdAt": "2025-12-08T14:00:00.000Z"
+}</code></pre>
+          </div>
+        </div>
+
+        <!-- withdrawal.completed -->
+        <div class="webhook-card">
+          <div class="webhook-card-header">
+            <span class="webhook-event-name">withdrawal.completed</span>
+            <span class="badge badge-success">Saque</span>
+          </div>
+          <p class="webhook-description">
+            Disparado quando um saque é processado com sucesso.
+          </p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">Payload</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-json">{
+  "event": "withdrawal.completed",
+  "timestamp": "2025-12-08T14:05:00.000Z",
+  "withdrawalId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "COMPLETED",
+  "amount": 50000,
+  "fees": 150,
+  "netAmount": 49850,
+  "method": "PIX",
+  "pixKeyType": "EMAIL",
+  "pixKey": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="9afff7eae8ffe9fbdafff7fbf3f6b4f9f5f7">[email&#160;protected]</a>",
+  "createdAt": "2025-12-08T14:00:00.000Z",
+  "processedAt": "2025-12-08T14:05:00.000Z"
+}</code></pre>
+          </div>
+        </div>
+
+        <!-- withdrawal.failed -->
+        <div class="webhook-card">
+          <div class="webhook-card-header">
+            <span class="webhook-event-name">withdrawal.failed</span>
+            <span class="badge badge-error">Saque</span>
+          </div>
+          <p class="webhook-description">
+            Disparado quando um saque falha.
+          </p>
+          <div class="code-block">
+            <div class="code-header">
+              <span class="code-title">Payload</span>
+              <button class="copy-btn" onclick="copyCode(this)">Copiar</button>
+            </div>
+            <pre><code class="language-json">{
+  "event": "withdrawal.failed",
+  "timestamp": "2025-12-08T14:05:00.000Z",
+  "withdrawalId": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "FAILED",
+  "amount": 50000,
+  "fees": 150,
+  "netAmount": 49850,
+  "method": "PIX",
+  "pixKeyType": "EMAIL",
+  "pixKey": "<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="284d45585a4d5b49684d45494144064b4745">[email&#160;protected]</a>",
+  "createdAt": "2025-12-08T14:00:00.000Z",
+  "processedAt": "2025-12-08T14:05:00.000Z"
+}</code></pre>
+          </div>
+        </div>
+
+        <h2>Evento Especial: all</h2>
+        <p>
+          Ao cadastrar um webhook com o evento <code>all</code>, você receberá 
+          todos os eventos listados acima.
+        </p>
+      </section>
+
+      <!-- Errors Section -->
+      <section id="errors" class="section">
+        <h1>Códigos de Erro</h1>
+        <p class="intro">
+          Lista de códigos de status HTTP e mensagens de erro comuns.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Descrição</th>
+              <th>Ação Sugerida</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>400</code></td>
+              <td>Bad Request - Dados inválidos</td>
+              <td>Verifique o body da requisição</td>
+            </tr>
+            <tr>
+              <td><code>401</code></td>
+              <td>Unauthorized - API Key inválida</td>
+              <td>Verifique sua API Key</td>
+            </tr>
+            <tr>
+              <td><code>403</code></td>
+              <td>Forbidden - Sem permissão</td>
+              <td>Conta não aprovada ou bloqueada</td>
+            </tr>
+            <tr>
+              <td><code>404</code></td>
+              <td>Not Found - Recurso não encontrado</td>
+              <td>Verifique o ID informado</td>
+            </tr>
+            <tr>
+              <td><code>422</code></td>
+              <td>Unprocessable Entity - Validação falhou</td>
+              <td>Verifique os campos obrigatórios</td>
+            </tr>
+            <tr>
+              <td><code>429</code></td>
+              <td>Too Many Requests - Rate limit</td>
+              <td>Aguarde antes de tentar novamente</td>
+            </tr>
+            <tr>
+              <td><code>500</code></td>
+              <td>Internal Server Error</td>
+              <td>Erro interno, tente novamente</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2>Estrutura de Erro</h2>
+        <div class="code-block">
+          <div class="code-header">
+            <span class="code-title">Resposta de Erro Padrão</span>
+          </div>
+          <pre><code class="language-json">{
+  "success": false,
+  "message": "Descrição do erro",
+  "error": "Detalhes técnicos (opcional)"
+}</code></pre>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script><script>
+    // Wait for DOM to be ready
+    document.addEventListener('DOMContentLoaded', function() {
+      // Initialize highlight.js
+      hljs.highlightAll();
+
+      // Navigation
+      document.querySelectorAll('.nav-link').forEach(link => {
+        link.addEventListener('click', function(e) {
+          e.preventDefault();
+          
+          // Remove active from all links
+          document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+          this.classList.add('active');
+
+          // Hide all sections
+          document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+
+          // Show target section
+          const sectionId = this.getAttribute('data-section');
+          document.getElementById(sectionId).classList.add('active');
+
+          // Close mobile menu on mobile
+          if (window.innerWidth <= 768) {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            sidebar.classList.remove('open');
+            overlay.classList.remove('active');
+            document.body.style.overflow = '';
+          }
+
+          // Update URL hash
+          window.location.hash = sectionId;
+        });
+      });
+
+      // Handle hash navigation
+      function navigateToHash() {
+        if (window.location.hash) {
+          const hash = window.location.hash.substring(1);
+          const link = document.querySelector(`[data-section="${hash}"]`);
+          if (link) {
+            // Remove active from all links
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            link.classList.add('active');
+
+            // Hide all sections
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+
+            // Show target section
+            const section = document.getElementById(hash);
+            if (section) {
+              section.classList.add('active');
+            }
+          }
+        }
+      }
+
+      // Run on page load
+      navigateToHash();
+
+      // Listen for hash changes (back/forward buttons)
+      window.addEventListener('hashchange', navigateToHash);
+
+      // Handle window resize
+      let resizeTimer;
+      window.addEventListener('resize', function() {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function() {
+          // Close sidebar and remove overlay if resizing to desktop
+          if (window.innerWidth > 768) {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            sidebar.classList.remove('open');
+            overlay.classList.remove('active');
+            document.body.style.overflow = '';
+          }
+        }, 250);
+      });
+    });
+
+    // Copy code function
+    function copyCode(btn) {
+      const codeBlock = btn.closest('.code-block');
+      const code = codeBlock.querySelector('code').innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        const originalText = btn.innerText;
+        btn.innerText = 'Copiado!';
+        btn.style.background = 'var(--success-color)';
+        btn.style.color = '#fff';
+        btn.style.borderColor = 'var(--success-color)';
+        setTimeout(() => {
+          btn.innerText = originalText;
+          btn.style.background = '';
+          btn.style.color = '';
+          btn.style.borderColor = '';
+        }, 2000);
+      });
+    }
+
+    // Tab switching
+    function showTab(tabId, btn) {
+      const parent = btn.closest('.section');
+      parent.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+      parent.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(tabId).classList.add('active');
+    }
+
+    // Mobile menu toggle
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('sidebarOverlay');
+      
+      sidebar.classList.toggle('open');
+      overlay.classList.toggle('active');
+      
+      // Prevent body scroll when sidebar is open on mobile
+      if (sidebar.classList.contains('open')) {
+        document.body.style.overflow = 'hidden';
+      } else {
+        document.body.style.overflow = '';
+      }
+    }
+
+    // Code examples tab switching
+    function switchCodeTab(section, language, btn) {
+      // Hide all code examples in this section
+      const sectionElement = btn.closest('.section');
+      sectionElement.querySelectorAll('.code-example').forEach(ex => {
+        if (ex.id.startsWith(section + '-')) {
+          ex.classList.remove('active');
+        }
+      });
+      
+      // Remove active from all tabs in this group
+      btn.parentElement.querySelectorAll('.code-tab').forEach(t => t.classList.remove('active'));
+      
+      // Show selected example and activate tab
+      document.getElementById(section + '-' + language).classList.add('active');
+      btn.classList.add('active');
+    }
+  </script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"6515f95b935c4f1f991829fb53fc3b94","r":1,"server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+

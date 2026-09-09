@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"/>
+<title>Painel Admin – Comprovantes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex,nofollow"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3354;
+    --accent: #4f6ef7;
+    --accent-hover: #6b85ff;
+    --text: #e8eaf6;
+    --muted: #8890b5;
+    --success: #34d399;
+    --danger: #f87171;
+    --radius: 10px;
+    --shadow: 0 4px 24px rgba(0,0,0,.45);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── LOGIN ── */
+  #login-screen {
+    width: 100%;
+    max-width: 380px;
+    padding: 16px;
+  }
+
+  .login-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 40px 36px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .login-card .logo {
+    text-align: center;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: .5px;
+  }
+
+  .login-card .logo span { color: var(--accent); }
+
+  .login-card label {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .login-card input[type="password"] {
+    width: 100%;
+    padding: 10px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+    transition: border-color .2s;
+  }
+
+  .login-card input[type="password"]:focus { border-color: var(--accent); }
+
+  .btn-primary {
+    width: 100%;
+    padding: 11px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s, opacity .2s;
+  }
+
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: .5; cursor: default; }
+
+  #login-error {
+    font-size: 13px;
+    color: var(--danger);
+    text-align: center;
+    min-height: 18px;
+  }
+
+  /* ── PANEL ── */
+  #panel {
+    display: none;
+    width: 100%;
+    min-height: 100vh;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .top-bar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .top-bar .title {
+    font-size: 16px;
+    font-weight: 700;
+    flex: 1;
+  }
+
+  .top-bar .title span { color: var(--accent); }
+
+  .top-bar input[type="date"] {
+    padding: 8px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color .2s;
+  }
+
+  .top-bar input[type="date"]:focus { border-color: var(--accent); }
+
+  .top-bar .btn-load {
+    padding: 8px 20px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s;
+  }
+
+  .top-bar .btn-load:hover { background: var(--accent-hover); }
+  .top-bar .btn-load:disabled { opacity: .5; cursor: default; }
+
+  .btn-logout {
+    padding: 8px 14px;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: color .2s, border-color .2s;
+  }
+
+  .btn-logout:hover { color: var(--danger); border-color: var(--danger); }
+
+  .badge {
+    font-size: 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 4px 12px;
+    color: var(--muted);
+  }
+
+  .badge b { color: var(--success); }
+
+  /* ── TABLE AREA ── */
+  .table-wrap {
+    padding: 24px 28px;
+    flex: 1;
+    overflow-x: auto;
+  }
+
+  #status-msg {
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+    padding: 40px 0;
+  }
+
+  #status-msg.error { color: var(--danger); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  thead th {
+    background: var(--surface2);
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: .6px;
+    padding: 10px 14px;
+    text-align: left;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background .15s;
+  }
+
+  tbody tr:hover { background: rgba(79,110,247,.06); }
+
+  tbody td {
+    padding: 12px 14px;
+    vertical-align: middle;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .cpf-cell { font-family: monospace; letter-spacing: .5px; }
+
+  .thumb-cell a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+    padding: 5px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    font-size: 12px;
+    transition: background .15s;
+  }
+
+  .thumb-cell a:hover { background: rgba(79,110,247,.12); }
+
+  .time-cell { color: var(--muted); font-size: 12px; }
+
+  .empty-row td {
+    text-align: center;
+    color: var(--muted);
+    padding: 48px 0;
+    font-size: 14px;
+  }
+
+  /* ── LIGHTBOX ── */
+  #lightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.85);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  #lightbox.open { display: flex; }
+
+  #lightbox img {
+    max-width: 90vw;
+    max-height: 90vh;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    object-fit: contain;
+  }
+
+  #lightbox-close {
+    position: absolute;
+    top: 20px;
+    right: 24px;
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-size: 28px;
+    cursor: pointer;
+    line-height: 1;
+    opacity: .8;
+    transition: opacity .2s;
+  }
+
+  #lightbox-close:hover { opacity: 1; }
+
+  @media (max-width: 640px) {
+    .top-bar { padding: 12px 16px; }
+    .table-wrap { padding: 16px; }
+    thead th, tbody td { padding: 10px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="logo">Painel <span>Admin</span></div>
+    <div>
+      <label for="pwd-input">Senha de acesso</label>
+      <input type="password" id="pwd-input" placeholder="••••••••" autocomplete="current-password"/>
+    </div>
+    <div id="login-error"></div>
+    <button class="btn-primary" id="btn-login">Entrar</button>
+  </div>
+</div>
+
+<!-- PANEL -->
+<div id="panel">
+  <div class="top-bar">
+    <div class="title">Painel <span>Admin</span> — Comprovantes</div>
+    <input type="date" id="date-picker"/>
+    <button class="btn-load" id="btn-load">Carregar</button>
+    <div class="badge" id="total-badge">Total: <b>0</b></div>
+    <button class="btn-logout" id="btn-logout">Sair</button>
+  </div>
+  <div class="table-wrap">
+    <div id="status-msg">Selecione uma data e clique em Carregar.</div>
+    <table id="table" style="display:none">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Transaction ID</th>
+          <th>Nome</th>
+          <th>CPF</th>
+          <th>E-mail</th>
+          <th>Data/Hora</th>
+          <th>Comprovante</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox">
+  <button id="lightbox-close" title="Fechar">&#x2715;</button>
+  <img id="lightbox-img" src="" alt="Comprovante"/>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const SESSION_KEY = 'admin_auth_token';
+
+  // ── helpers ──
+  function todayStr() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dd}`;
+  }
+
+  function fmtDateTime(iso) {
+    if (!iso) return '—';
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    } catch { return iso; }
+  }
+
+  function fmtCpf(cpf) {
+    const c = String(cpf || '').replace(/\D/g, '');
+    if (c.length !== 11) return cpf || '—';
+    return `${c.slice(0,3)}.${c.slice(3,6)}.${c.slice(6,9)}-${c.slice(9)}`;
+  }
+
+  function isImageUrl(url) {
+    return /\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?|$)/i.test(url);
+  }
+
+  // ── elements ──
+  const loginScreen = document.getElementById('login-screen');
+  const panel = document.getElementById('panel');
+  const pwdInput = document.getElementById('pwd-input');
+  const btnLogin = document.getElementById('btn-login');
+  const loginError = document.getElementById('login-error');
+  const datePicker = document.getElementById('date-picker');
+  const btnLoad = document.getElementById('btn-load');
+  const totalBadge = document.getElementById('total-badge');
+  const statusMsg = document.getElementById('status-msg');
+  const tableEl = document.getElementById('table');
+  const tbody = document.getElementById('tbody');
+  const btnLogout = document.getElementById('btn-logout');
+  const lightbox = document.getElementById('lightbox');
+  const lightboxImg = document.getElementById('lightbox-img');
+  const lightboxClose = document.getElementById('lightbox-close');
+
+  datePicker.value = todayStr();
+
+  // ── auth ──
+  function getStoredPassword() {
+    try { return sessionStorage.getItem(SESSION_KEY) || ''; } catch { return ''; }
+  }
+
+  function setStoredPassword(pwd) {
+    try { sessionStorage.setItem(SESSION_KEY, pwd); } catch {}
+  }
+
+  function clearStoredPassword() {
+    try { sessionStorage.removeItem(SESSION_KEY); } catch {}
+  }
+
+  function showPanel() {
+    loginScreen.style.display = 'none';
+    panel.style.display = 'flex';
+    document.body.style.alignItems = 'flex-start';
+  }
+
+  function showLogin() {
+    panel.style.display = 'none';
+    loginScreen.style.display = '';
+    document.body.style.alignItems = 'center';
+    pwdInput.value = '';
+    loginError.textContent = '';
+  }
+
+  // ── login ──
+  async function doLogin() {
+    const pwd = pwdInput.value.trim();
+    if (!pwd) { loginError.textContent = 'Informe a senha.'; return; }
+
+    btnLogin.disabled = true;
+    btnLogin.textContent = 'Verificando…';
+    loginError.textContent = '';
+
+    try {
+      const res = await fetch('/api/admin/comprovantes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pwd, date: todayStr() }),
+      });
+      const data = await res.json();
+
+      if (res.status === 401) {
+        loginError.textContent = 'Senha incorreta.';
+        return;
+      }
+
+      if (!data.success && res.status !== 200) {
+        loginError.textContent = data.error || 'Erro ao verificar senha.';
+        return;
+      }
+
+      setStoredPassword(pwd);
+      showPanel();
+      renderRows(data.comprovantes || [], data.date || todayStr());
+      updateBadge(data.total || 0);
+
+    } catch (e) {
+      loginError.textContent = 'Erro de rede: ' + e.message;
+    } finally {
+      btnLogin.disabled = false;
+      btnLogin.textContent = 'Entrar';
+    }
+  }
+
+  // ── load data ──
+  async function loadData() {
+    const pwd = getStoredPassword();
+    const date = datePicker.value;
+    if (!date) { alert('Selecione uma data.'); return; }
+
+    btnLoad.disabled = true;
+    btnLoad.textContent = 'Carregando…';
+    tableEl.style.display = 'none';
+    statusMsg.className = '';
+    statusMsg.textContent = 'Carregando comprovantes…';
+    statusMsg.style.display = 'block';
+
+    try {
+      const res = await fetch('/api/admin/comprovantes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pwd, date }),
+      });
+
+      if (res.status === 401) { clearStoredPassword(); showLogin(); return; }
+
+      const data = await res.json();
+
+      if (!data.success) {
+        statusMsg.className = 'error';
+        statusMsg.textContent = 'Erro: ' + (data.error || 'Falha ao carregar dados.');
+        updateBadge(0);
+        return;
+      }
+
+      const rows = data.comprovantes || [];
+      updateBadge(rows.length);
+      renderRows(rows, date);
+
+    } catch (e) {
+      statusMsg.className = 'error';
+      statusMsg.textContent = 'Erro de rede: ' + e.message;
+      updateBadge(0);
+    } finally {
+      btnLoad.disabled = false;
+      btnLoad.textContent = 'Carregar';
+    }
+  }
+
+  function updateBadge(n) {
+    totalBadge.innerHTML = `Total: <b>${n}</b>`;
+  }
+
+  function renderRows(rows, date) {
+    tbody.innerHTML = '';
+
+    if (!rows.length) {
+      statusMsg.className = '';
+      statusMsg.textContent = `Nenhum comprovante encontrado em ${date}.`;
+      statusMsg.style.display = 'block';
+      tableEl.style.display = 'none';
+      return;
+    }
+
+    statusMsg.style.display = 'none';
+    tableEl.style.display = 'table';
+
+    rows.forEach(function (row, i) {
+      const tr = document.createElement('tr');
+
+      const fileUrl = row.file_url || '';
+      const isImg = isImageUrl(fileUrl);
+
+      tr.innerHTML = `
+        <td>${i + 1}</td>
+        <td title="${esc(row.transaction_id || '')}" style="font-family:monospace;font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis">${esc(row.transaction_id || '—')}</td>
+        <td>${esc(row.customer_name || '—')}</td>
+        <td class="cpf-cell">${fmtCpf(row.customer_cpf)}</td>
+        <td>${esc(row.customer_email || '—')}</td>
+        <td class="time-cell">${fmtDateTime(row.created_at)}</td>
+        <td class="thumb-cell">
+          ${fileUrl
+            ? `<a href="${esc(fileUrl)}" target="_blank" ${isImg ? 'data-lightbox="1"' : ''} rel="noopener noreferrer">
+                ${isImg ? '&#128247; Ver imagem' : '&#128196; Abrir'}
+               </a>`
+            : '<span style="color:var(--muted)">—</span>'
+          }
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    // Attach lightbox listeners
+    tbody.querySelectorAll('a[data-lightbox]').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        openLightbox(a.href);
+      });
+    });
+  }
+
+  function esc(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ── lightbox ──
+  function openLightbox(src) {
+    lightboxImg.src = src;
+    lightbox.classList.add('open');
+  }
+
+  function closeLightbox() {
+    lightbox.classList.remove('open');
+    lightboxImg.src = '';
+  }
+
+  lightboxClose.addEventListener('click', closeLightbox);
+  lightbox.addEventListener('click', function (e) {
+    if (e.target === lightbox) closeLightbox();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeLightbox();
+  });
+
+  // ── events ──
+  btnLogin.addEventListener('click', doLogin);
+  pwdInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+  btnLoad.addEventListener('click', loadData);
+  datePicker.addEventListener('keydown', function (e) { if (e.key === 'Enter') loadData(); });
+
+  btnLogout.addEventListener('click', function () {
+    clearStoredPassword();
+    showLogin();
+  });
+
+  // ── init ──
+  const stored = getStoredPassword();
+  if (stored) {
+    showPanel();
+  }
+})();
+</script>
+</body>
+</html>
