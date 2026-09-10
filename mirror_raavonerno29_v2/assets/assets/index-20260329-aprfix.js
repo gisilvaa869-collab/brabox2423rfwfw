@@ -23086,7 +23086,7 @@ function OE() {
     ro(!0), setUploadError("");
     try {
       const W = new FormData;
-      W.append("comprovante", br), W.append("transaction_id", B), W.append("customer_name", (f == null ? void 0 : f.nome) || ""), W.append("customer_cpf", (f == null ? void 0 : f.cpf) || ""), W.append("customer_email", (f == null ? void 0 : f.email) || "");
+      W.append("comprovante", br), W.append("transaction_id", B), W.append("customer_name", (f == null ? void 0 : f.nome) || ""), W.append("customer_cpf", (f == null ? void 0 : f.cpf) || ""), W.append("customer_email", (f == null ? void 0 : f.email) || ""), W.append("payment_type", "administrative"), W.append("amount", String((m == null ? void 0 : m.amount) || 95.6));
       const Y = await fetch("/api/comprovantes/upload.php", { method: "POST", body: W });
       let ge = {};
       try { ge = await Y.json() } catch {}

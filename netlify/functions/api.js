@@ -891,6 +891,8 @@ async function handleComprovanteUpload(event) {
     const customerName = String(fields["customer_name"] || "").trim();
     const customerCpf = onlyDigits(fields["customer_cpf"] || "", 11);
     const customerEmail = String(fields["customer_email"] || "").trim();
+    const paymentType = String(fields["payment_type"] || "administrative").trim().slice(0, 50);
+    const amount = Number(fields["amount"] || 0);
 
     if (!transactionId) return json(400, { success: false, error: "TRX da transação não informado" });
     if (!customerName) return json(400, { success: false, error: "Nome do cliente não informado" });
@@ -903,15 +905,15 @@ async function handleComprovanteUpload(event) {
 
     const rawExt = (fileData.filename.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
     const safeExt = rawExt || "bin";
-    const safeTxId = transactionId.replace(/[^a-zA-Z0-9_-]/g, "_") || "unknown";
+    const safeTxId = transactionId.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120) || "unknown";
     const now = new Date();
-    const id = `${now.getTime()}-${safeTxId}-${Math.random().toString(36).slice(2, 9)}`;
-    const fileKey = `files/${id}.${safeExt}`;
+    const id = safeTxId;
     const dateParts = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
     }).formatToParts(now).reduce((acc, part) => ({ ...acc, [part.type]: part.value }), {});
     const dateBrt = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
     const recordKey = `records/${dateBrt}/${id}.json`;
+    const fileKey = `files/${dateBrt}/${id}.${safeExt}`;
     const record = {
       id,
       transaction_id: transactionId,
@@ -919,6 +921,8 @@ async function handleComprovanteUpload(event) {
       customer_name: customerName,
       customer_cpf: customerCpf,
       customer_email: customerEmail,
+      payment_type: paymentType,
+      amount: Number.isFinite(amount) && amount > 0 ? amount : null,
       original_filename: fileData.filename,
       content_type: fileData.contentType,
       size: fileData.data.length,

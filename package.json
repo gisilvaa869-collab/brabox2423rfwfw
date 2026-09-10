@@ -1,6 +1,9 @@
 {
   "name": "cnh-netlify-functions",
   "private": true,
+  "scripts": {
+    "test": "node tests/comprovantes.test.js"
+  },
   "dependencies": {
     "@netlify/blobs": "^11.0.3"
   }

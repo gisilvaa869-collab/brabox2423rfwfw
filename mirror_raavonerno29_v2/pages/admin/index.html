@@ -343,6 +343,7 @@
           <th>Nome</th>
           <th>CPF</th>
           <th>E-mail</th>
+          <th>Taxa/Valor</th>
           <th>Data/Hora</th>
           <th>Comprovante</th>
         </tr>
@@ -385,6 +386,13 @@
     const c = String(cpf || '').replace(/\D/g, '');
     if (c.length !== 11) return cpf || '—';
     return `${c.slice(0,3)}.${c.slice(3,6)}.${c.slice(6,9)}-${c.slice(9)}`;
+  }
+
+  function fmtAmount(amount) {
+    const value = Number(amount);
+    return Number.isFinite(value) && value > 0
+      ? value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+      : '—';
   }
 
   // ── elements ──
@@ -548,6 +556,7 @@
         <td>${esc(row.customer_name || '—')}</td>
         <td class="cpf-cell">${fmtCpf(row.customer_cpf)}</td>
         <td>${esc(row.customer_email || '—')}</td>
+        <td>${esc(row.payment_type || '—')}<br><small>${fmtAmount(row.amount)}</small></td>
         <td class="time-cell">${fmtDateTime(row.created_at)}</td>
         <td class="thumb-cell">
           ${fileKey
@@ -645,7 +654,12 @@
   const stored = getStoredPassword();
   if (stored) {
     showPanel();
+    loadData();
   }
+
+  setInterval(function () {
+    if (panel.style.display !== 'none' && getStoredPassword() && !btnLoad.disabled) loadData();
+  }, 15000);
 })();
 </script>
 </body>
