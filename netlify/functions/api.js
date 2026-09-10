@@ -1,4 +1,4 @@
-// Netlify Function: API router for CPF + PIX (BlackCat)
+// Netlify Function: API router for CPF + PIX (AssetPay)
 
 const DEFAULT_CPF_API_PRIMARY_BASE = "";
 const DEFAULT_CPF_API_PRIMARY_TOKEN = "";
@@ -8,7 +8,7 @@ const DEFAULT_SNOOP_CPF_API_BASE = "https://snoopintelligence.cloud/api/v2/gener
 const DEFAULT_CPF_API_PRIMARY_TIMEOUT_MS = 5000;
 const DEFAULT_CPF_API_FALLBACK_TIMEOUT_MS = 15000;
 const DEFAULT_SNOOP_CPF_API_TIMEOUT_MS = 15000;
-const DEFAULT_BLACKCAT_BASE = "https://api.blackcatoficial.com/api";
+const DEFAULT_ASSETPAY_BASE = "https://api.assetpay.com.br/api/v1";
 const DEFAULT_PIX_AMOUNT_CENTS = 9560;
 const DEFAULT_PIX_EXPIRES_IN_DAYS = 1;
 const DEFAULT_PIX_ITEM_TITLE = "pagamento pix";
@@ -45,8 +45,8 @@ function cleanEnvString(value) {
   return String(value || "").trim().replace(/^['"]|['"]$/g, "");
 }
 
-function normalizeBlackCatBase(value) {
-  return cleanEnvString(value || DEFAULT_BLACKCAT_BASE).replace(/\/$/, "");
+function normalizeAssetPayBase(value) {
+  return cleanEnvString(value || DEFAULT_ASSETPAY_BASE).replace(/\/$/, "");
 }
 
 function parseAmountCents(raw) {
@@ -246,13 +246,15 @@ async function fetchCpfData(cpf) {
   return { ok: false, ...(lastFailure || { status: 502, payload: { error: "Falha ao consultar CPF" } }) };
 }
 
-function normalizeBlackCatPixResponse(payload) {
+function normalizeAssetPayPixResponse(payload) {
   const root = payload && typeof payload === "object" ? (payload.data || payload) : {};
-  const pix = root.pix && typeof root.pix === "object" ? root.pix : {};
-  const paymentData = root.paymentData && typeof root.paymentData === "object" ? root.paymentData : {};
-  let pixQrImage = pix.qrcodeUrl || pix.qrcode_url || paymentData.qrCodeBase64 || deepFindFirst(root, ["pixQrCodeImage", "qrCodeImage", "qrcodeImage", "qrCodeBase64", "qrcodeBase64"]);
-  const pixQrCode = pix.qrcode || pix.qrCode || paymentData.qrCode || deepFindFirst(root, ["pixQrCode", "qrCode", "qrcode"]);
-  const pixCopyPaste = paymentData.copyPaste || pix.copyPaste || pix.pixCopyPaste || deepFindFirst(root, ["pixCopyPaste", "pixCopiaECola", "copyPaste", "pixCode", "brCode", "emv", "qrcode"]);
+  const transaction = root.transaction && typeof root.transaction === "object" ? root.transaction : {};
+  const payment = root.payment && typeof root.payment === "object" ? root.payment : {};
+  const pix = root.pix && typeof root.pix === "object" ? root.pix : (transaction.pix && typeof transaction.pix === "object" ? transaction.pix : {});
+  const amountValue = deepFindFirst(root, ["amount", "valor", "value", "total_amount", "amount_cents"]);
+  const pixCopyPaste = deepFindFirst(root, ["pix_copy_paste", "pixCopyPaste", "pixCode", "copy_paste", "copyPaste", "payload", "brCode", "brcode", "emv"]) || payment.pixCode || pix.copyPaste || pix.copy_paste || pix.payload || pix.code;
+  const pixQrCode = deepFindFirst(root, ["pix_qr_code", "pixQrCode", "qr_code", "qrcode", "qrCode"]) || pix.qrCode || pix.qrcode || payment.qrCode || payment.qrcode;
+  let pixQrImage = deepFindFirst(root, ["qr_code_image", "qrcode_url", "qrCodeUrl", "qrcodeUrl", "qr_code_url", "qrCodeImage", "qrcodeImage"]) || payment.qrCodeUrl || payment.qrcodeUrl || pix.qrCodeUrl || pix.qrcodeUrl || pix.qr_code_url || pix.qrcode_url;
 
   if (!pixQrImage && typeof pixQrCode === "string" && pixQrCode) pixQrImage = pixQrCode;
 
@@ -265,35 +267,43 @@ function normalizeBlackCatPixResponse(payload) {
     else if (!isUrl && !isData) pixQrImage = "";
   }
 
+  const txid = deepFindFirst(root, ["transaction_id", "transactionId", "id", "txid", "reference", "external_reference"]) || transaction.id || transaction.transaction_id || "";
+  const status = deepFindFirst(root, ["status", "payment_status", "transaction_status", "state"]) || transaction.status || payment.status || "";
+
   return {
-    transactionId: String(deepFindFirst(root, ["transactionId", "id"]) || ""),
-    status: String(deepFindFirst(root, ["status", "paymentStatus", "transactionStatus"]) || ""),
-    amount: deepFindFirst(root, ["amount", "value"]),
-    expiresAt: pix.expirationDate || pix.expiration_date || paymentData.expiresAt || deepFindFirst(root, ["expiresAt", "dueDate", "expirationDate"]),
-    paymentUrl: deepFindFirst(root, ["paymentUrl", "invoiceUrl", "checkoutUrl", "receiptUrl"]),
-    pixCopyPaste,
-    pixQrCode,
+    transactionId: String(txid),
+    status: String(status),
+    amount: amountValue,
+    expiresAt: deepFindFirst(root, ["expires_at", "expiresAt", "due_date", "dueDate", "expiration_date", "expirationDate"]) || payment.expiresAt || pix.expiresAt || transaction.expiresAt,
+    paymentUrl: deepFindFirst(root, ["payment_url", "paymentUrl", "invoice_url", "invoiceUrl", "checkout_url", "checkoutUrl", "receipt_url", "receiptUrl"]) || transaction.paymentUrl || payment.paymentUrl,
+    pixCopyPaste: pixCopyPaste || "",
+    pixQrCode: pixQrCode || "",
     pixQrCodeImage: pixQrImage,
   };
 }
 
-function getBlackCatCredentials() {
-  const apiKey = cleanEnvString(process.env.BLACKCAT_API_KEY || "");
+function getAssetPayCredentials() {
+  const secretKey = cleanEnvString(process.env.ASSETPAY_SECRET_KEY || process.env.ASSETPAY_API_KEY || "");
+  const publicKey = cleanEnvString(process.env.ASSETPAY_PUBLIC_KEY || process.env.ASSETPAY_CLIENT_KEY || "");
   return {
-    apiKey,
-    apiBase: normalizeBlackCatBase(process.env.BLACKCAT_API_BASE || DEFAULT_BLACKCAT_BASE),
+    secretKey,
+    publicKey,
+    apiBase: normalizeAssetPayBase(process.env.ASSETPAY_API_BASE_URL || process.env.ASSETPAY_API_BASE || DEFAULT_ASSETPAY_BASE),
+    timeoutMs: readInt(process.env.ASSETPAY_TIMEOUT_MS, 25000),
   };
 }
 
-async function doBlackCatRequest(url, method, body, creds) {
+async function doAssetPayRequest(url, method, body, creds) {
   const headers = {
     "Content-Type": "application/json",
     "Accept": "application/json",
-    "X-API-Key": creds.apiKey,
     "User-Agent": "Mozilla/5.0",
   };
+  const authValue = Buffer.from(`${creds.secretKey}:${creds.publicKey}`).toString("base64");
+  headers.Authorization = `Basic ${authValue}`;
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
+  const timeout = setTimeout(() => controller.abort(), creds.timeoutMs || 25000);
 
   try {
     const resp = await fetch(url, {
@@ -315,7 +325,7 @@ async function doBlackCatRequest(url, method, body, creds) {
       ok: false,
       status: 502,
       payload: {
-        message: "Falha de conexao com a BlackCat",
+        message: "Falha de conexao com a AssetPay",
         error: error.message,
         code: error.code || error.cause?.code || "",
       },
@@ -327,10 +337,10 @@ async function doBlackCatRequest(url, method, body, creds) {
   }
 }
 
-async function createBlackCatPix(data) {
-  const creds = getBlackCatCredentials();
-  if (!creds.apiBase) throw new Error("Configure BLACKCAT_API_BASE");
-  if (!creds.apiKey) throw new Error("Configure BLACKCAT_API_KEY");
+async function createAssetPayPix(data) {
+  const creds = getAssetPayCredentials();
+  if (!creds.apiBase) throw new Error("Configure ASSETPAY_API_BASE_URL");
+  if (!creds.secretKey || !creds.publicKey) throw new Error("Configure ASSETPAY_SECRET_KEY e ASSETPAY_PUBLIC_KEY");
 
   const name = String(data.name || data.customer_name || "").trim() || `Cliente ${Math.floor(Math.random() * 9000) + 1000}`;
   const email = String(data.email || data.customer_email || "").trim() || `cliente${Math.floor(Math.random() * 9000) + 1000}@email.com`;
@@ -341,43 +351,44 @@ async function createBlackCatPix(data) {
   const amount = parseAmountCents(data.amount);
   const expiresInDays = Math.max(1, readInt(data.expiresInDays, readInt(process.env.PIX_EXPIRES_IN_DAYS, DEFAULT_PIX_EXPIRES_IN_DAYS)));
   const itemTitle = cleanEnvString(process.env.PIX_ITEM_TITLE || DEFAULT_PIX_ITEM_TITLE) || DEFAULT_PIX_ITEM_TITLE;
-  const postbackUrl = cleanEnvString(data.postbackUrl || process.env.BLACKCAT_POSTBACK_URL || "");
+  const postbackUrl = cleanEnvString(data.postbackUrl || process.env.ASSETPAY_POSTBACK_URL || "");
   const utmFields = parseUtmFields(data.utmQuery || "");
   const externalRef = String(data.externalRef || data.externalReference || data.orderId || "").trim();
-  const metadata = data.metadata && typeof data.metadata === "object" ? data.metadata : {};
-  const metadataText = data.metadata == null || typeof data.metadata === "object" ? "" : String(data.metadata).trim();
-  const metadataValue = metadataText || (Object.keys(metadata).length ? JSON.stringify(metadata) : "");
+  const metadata = data.metadata && typeof data.metadata === "object" && !Array.isArray(data.metadata) ? data.metadata : {};
+  const metadataValue = { ...metadata, ...utmFields };
 
   const reqBody = {
     amount,
-    currency: "BRL",
-    paymentMethod: "pix",
-    items: [{ title: itemTitle, quantity: 1, unitPrice: amount, tangible: false }],
+    paymentMethod: "PIX",
+    description: itemTitle,
     customer: {
       name,
       email,
       phone,
-      document: { number: document, type: "cpf" },
+      document: { type: "CPF", number: document },
     },
+    items: [{ title: itemTitle, description: itemTitle, unitPrice: amount, quantity: 1, type: "digital" }],
     pix: { expiresInDays },
   };
   if (postbackUrl) reqBody.postbackUrl = postbackUrl;
-  if (externalRef) reqBody.externalRef = externalRef;
-  if (metadataValue) reqBody.metadata = metadataValue;
-  Object.assign(reqBody, utmFields);
+  if (externalRef) {
+    reqBody.externalRef = externalRef;
+    reqBody.items[0].externalRef = externalRef;
+  }
+  if (Object.keys(metadataValue).length) reqBody.metadata = metadataValue;
 
-  const url = `${creds.apiBase}/sales/create-sale`;
-  return doBlackCatRequest(url, "POST", reqBody, creds);
+  const url = `${creds.apiBase}/transactions`;
+  return doAssetPayRequest(url, "POST", reqBody, creds);
 }
 
-async function fetchBlackCatTransaction(transactionId) {
-  const creds = getBlackCatCredentials();
-  if (!creds.apiBase || !creds.apiKey) {
-    return { ok: false, status: 400, payload: { message: "Credenciais da BlackCat incompletas" } };
+async function fetchAssetPayTransaction(transactionId) {
+  const creds = getAssetPayCredentials();
+  if (!creds.apiBase || !creds.secretKey || !creds.publicKey) {
+    return { ok: false, status: 400, payload: { message: "Credenciais da AssetPay incompletas" } };
   }
   const txid = encodeURIComponent(String(transactionId || "").trim());
-  const url = `${creds.apiBase}/sales/${txid}/status`;
-  return doBlackCatRequest(url, "GET", null, creds);
+  const url = `${creds.apiBase}/transactions/${txid}`;
+  return doAssetPayRequest(url, "GET", null, creds);
 }
 
 function getRoute(event) {
@@ -453,7 +464,7 @@ async function handleCpf(event) {
 async function handlePixCreate(event) {
   try {
     const body = parseBody(event);
-    const result = await createBlackCatPix(body);
+    const result = await createAssetPayPix(body);
     if (!result.ok) {
       const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
       const msg = payload.message || payload.error || payload.statusMsg || "Falha ao criar cobranca PIX";
@@ -461,14 +472,14 @@ async function handlePixCreate(event) {
       return json(result.status || 500, {
         status: result.status || 500,
         statusMsg: detail ? `${String(msg)} (${detail})` : String(msg),
-        provider: "blackcat",
+        provider: "assetpay",
         providerResponse: result.payload,
         debugUrl: result.debugUrl,
         debugMethod: result.debugMethod,
       });
     }
 
-    const normalized = normalizeBlackCatPixResponse(result.payload || {});
+    const normalized = normalizeAssetPayPixResponse(result.payload || {});
     const txid = String(normalized.transactionId || "").trim();
     if (txid) {
       PIX_STATUS_BY_TXID.set(txid, {
@@ -482,7 +493,7 @@ async function handlePixCreate(event) {
     return json(200, {
       status: 200,
       statusMsg: "PIX gerado com sucesso",
-      provider: "blackcat",
+      provider: "assetpay",
       pix: normalized,
       providerResponse: result.payload,
     });
@@ -508,7 +519,7 @@ async function handlePixStatus(event) {
       });
     }
 
-    const provider = await fetchBlackCatTransaction(txid);
+    const provider = await fetchAssetPayTransaction(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
       const providerStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
@@ -543,31 +554,31 @@ async function handlePixStatus(event) {
 
 async function handlePixHealth() {
   try {
-    const creds = getBlackCatCredentials();
-    if (!creds.apiKey) {
+    const creds = getAssetPayCredentials();
+    if (!creds.secretKey || !creds.publicKey) {
       return json(503, {
         ok: false,
-        provider: "blackcat",
+        provider: "assetpay",
         apiBase: creds.apiBase,
-        hasApiKey: Boolean(creds.apiKey),
-        error: "Configure BLACKCAT_API_KEY",
+        hasCredentials: Boolean(creds.secretKey && creds.publicKey),
+        error: "Configure ASSETPAY_SECRET_KEY e ASSETPAY_PUBLIC_KEY",
       });
     }
 
-    const url = `${creds.apiBase}/sales/seller`;
-    const result = await doBlackCatRequest(url, "GET", null, creds);
+    const url = `${creds.apiBase}/transactions?limit=1`;
+    const result = await doAssetPayRequest(url, "GET", null, creds);
     const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
     return json(result.ok ? 200 : result.status || 502, {
       ok: result.ok,
       status: result.status || 502,
-      provider: "blackcat",
+      provider: "assetpay",
       apiBase: creds.apiBase,
-      hasApiKey: true,
-      seller: result.ok ? payload.data || null : undefined,
-      error: result.ok ? undefined : (payload.message || payload.error || "Falha no healthcheck BlackCat"),
+      hasCredentials: true,
+      data: result.ok ? payload.data || payload : null,
+      error: result.ok ? undefined : (payload.message || payload.error || "Falha no healthcheck AssetPay"),
     });
   } catch (e) {
-    return json(500, { ok: false, provider: "blackcat", error: String(e) });
+    return json(500, { ok: false, provider: "assetpay", error: String(e) });
   }
 }
 
@@ -577,7 +588,7 @@ async function handlePaymentCreate(event, fallbackAmountReais) {
     if (body.amount == null && String(body.payment_type || "").toLowerCase() === "emissao") body.amount = 127;
     if (body.amount == null && fallbackAmountReais != null) body.amount = fallbackAmountReais;
 
-    const result = await createBlackCatPix(body);
+    const result = await createAssetPayPix(body);
     if (!result.ok) {
       const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
       const msg = payload.message || payload.error || payload.statusMsg || "Falha ao criar cobranca PIX";
@@ -585,12 +596,12 @@ async function handlePaymentCreate(event, fallbackAmountReais) {
       return json(result.status || 500, {
         success: false,
         error: detail ? `${String(msg)} (${detail})` : String(msg),
-        provider: "blackcat",
+        provider: "assetpay",
         providerResponse: result.payload,
       });
     }
 
-    const normalized = normalizeBlackCatPixResponse(result.payload || {});
+    const normalized = normalizeAssetPayPixResponse(result.payload || {});
     const txid = String(normalized.transactionId || "").trim();
     const status = normalizePaymentStatus(normalized.status || "pending") || "pending";
     const amountCents = parseAmountCents(body.amount);
@@ -616,7 +627,7 @@ async function handlePaymentCreate(event, fallbackAmountReais) {
       qrcode: normalized.pixQrCodeImage || normalized.pixQrCode || "",
       amount: Number((amountCents / 100).toFixed(2)),
       amount_cents: amountCents,
-      provider: "blackcat",
+      provider: "assetpay",
       raw_response: result.payload,
     });
   } catch (e) {
@@ -630,7 +641,7 @@ async function handlePaymentStatus(event) {
     const txid = String(url.searchParams.get("id") || "").trim();
     if (!txid) return json(400, { success: false, error: "Informe o id" });
 
-    const provider = await fetchBlackCatTransaction(txid);
+    const provider = await fetchAssetPayTransaction(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
       const rawStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
@@ -665,7 +676,7 @@ async function handleTransactionStatus(event) {
     const txid = decodeURIComponent(String(route).replace(/^\/api\/transaction\//i, "")).trim();
     if (!txid) return json(400, { success: false, error: "Informe o transaction id" });
 
-    const provider = await fetchBlackCatTransaction(txid);
+    const provider = await fetchAssetPayTransaction(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
       const rawStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
