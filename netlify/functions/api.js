@@ -19,9 +19,18 @@ const PIX_PRICE_REAIS = Object.freeze({
   psychological: 150,
 });
 const PAID_STATUS_VALUES = new Set(["paid", "approved", "succeeded", "success", "completed", "confirmed", "pago"]);
+const COMPROVANTES_STORE_NAME = "comprovantes";
+const MAX_COMPROVANTE_BYTES = 4 * 1024 * 1024;
 
 const PIX_STATUS_BY_TXID = new Map();
 let SNOOP_TOKEN_CURSOR = 0;
+let netlifyBlobsPromise;
+
+async function getComprovantesStore() {
+  if (!netlifyBlobsPromise) netlifyBlobsPromise = import("@netlify/blobs");
+  const { getStore } = await netlifyBlobsPromise;
+  return getStore({ name: COMPROVANTES_STORE_NAME, consistency: "strong" });
+}
 
 function json(statusCode, payload) {
   return {
@@ -724,43 +733,58 @@ async function handleAdminComprovantes(event) {
     return json(400, { success: false, error: "Informe uma data válida no formato YYYY-MM-DD" });
   }
 
-  const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
-  const supabaseKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
+  try {
+    const store = await getComprovantesStore();
+    const listed = await store.list({ prefix: `records/${date}/` });
+    const records = await Promise.all((listed.blobs || []).map(async ({ key }) => {
+      try { return await store.get(key, { type: "json" }); } catch { return null; }
+    }));
+    const rows = records
+      .filter((record) => record && record.date_brt === date)
+      .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+    return json(200, { success: true, date, total: rows.length, comprovantes: rows });
+  } catch (e) {
+    console.error("handleAdminComprovantes error:", e);
+    return json(500, { success: false, error: "Não foi possível carregar os comprovantes" });
+  }
+}
 
-  if (!supabaseUrl || !supabaseKey) {
-    return json(503, { success: false, error: "Supabase não configurado" });
+async function handleAdminComprovanteFile(event) {
+  const adminPassword = String(process.env.ADMIN_PASSWORD || "").trim();
+  if (!adminPassword) return json(503, { success: false, error: "ADMIN_PASSWORD não configurado no servidor" });
+
+  let body = {};
+  try { body = JSON.parse(event.body || "{}"); } catch { body = {}; }
+  if (String(body.password || "").trim() !== adminPassword) {
+    return json(401, { success: false, error: "Senha incorreta" });
   }
 
-  const from = `${date}T00:00:00.000Z`;
-  const to = `${date}T23:59:59.999Z`;
-
-  const qs = new URLSearchParams({
-    select: "*",
-    created_at: `gte.${from}`,
-    order: "created_at.desc",
-  });
-  // Add upper bound via additional filter
-  const url = `${supabaseUrl}/rest/v1/comprovantes?select=*&created_at=gte.${encodeURIComponent(from)}&created_at=lte.${encodeURIComponent(to)}&order=created_at.desc`;
-
-  const resp = await fetch(url, {
-    method: "GET",
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
-      "Content-Type": "application/json",
-    },
-  });
-
-  const text = await resp.text();
-  let rows;
-  try { rows = JSON.parse(text); } catch { rows = []; }
-
-  if (!resp.ok) {
-    const err = Array.isArray(rows) ? rows : (rows?.message || rows?.error || text);
-    return json(502, { success: false, error: `Supabase error: ${JSON.stringify(err)}` });
+  const key = String(body.key || "");
+  if (!key.startsWith("files/") || key.includes("..")) {
+    return json(400, { success: false, error: "Arquivo inválido" });
   }
 
-  return json(200, { success: true, date, total: Array.isArray(rows) ? rows.length : 0, comprovantes: Array.isArray(rows) ? rows : [] });
+  try {
+    const store = await getComprovantesStore();
+    const [data, metadata] = await Promise.all([
+      store.get(key, { type: "arrayBuffer" }),
+      store.getMetadata(key),
+    ]);
+    if (!data) return json(404, { success: false, error: "Arquivo não encontrado" });
+    return {
+      statusCode: 200,
+      isBase64Encoded: true,
+      headers: {
+        "Content-Type": metadata?.metadata?.contentType || "application/octet-stream",
+        "Content-Disposition": `inline; filename="${String(metadata?.metadata?.originalFilename || "comprovante").replace(/["\r\n]/g, "_")}"`,
+        "Cache-Control": "private, no-store",
+      },
+      body: Buffer.from(data).toString("base64"),
+    };
+  } catch (e) {
+    console.error("handleAdminComprovanteFile error:", e);
+    return json(404, { success: false, error: "Arquivo não encontrado" });
+  }
 }
 
 // ─── Comprovante Upload ──────────────────────────────────────────────────────
@@ -853,56 +877,6 @@ function parseMultipartFormData(event) {
   return { fields, files };
 }
 
-async function uploadToSupabaseStorage(fileBuffer, filename, contentType) {
-  const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
-  const supabaseKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
-  const bucket = String(process.env.SUPABASE_BUCKET || "uploads");
-
-  const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${encodeURIComponent(filename)}`;
-
-  const resp = await fetch(uploadUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${supabaseKey}`,
-      "Content-Type": contentType,
-      "x-upsert": "true",
-    },
-    body: fileBuffer,
-  });
-
-  const text = await resp.text();
-  let result;
-  try { result = JSON.parse(text); } catch { result = { raw: text }; }
-
-  if (!resp.ok) throw new Error(result?.message || result?.error || `Storage error ${resp.status}`);
-
-  const publicUrl = `${supabaseUrl}/storage/v1/object/public/${bucket}/${encodeURIComponent(filename)}`;
-  return { path: filename, publicUrl };
-}
-
-async function insertSupabaseComprovante(record) {
-  const supabaseUrl = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
-  const supabaseKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "");
-
-  const resp = await fetch(`${supabaseUrl}/rest/v1/comprovantes`, {
-    method: "POST",
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
-      "Content-Type": "application/json",
-      Prefer: "return=minimal",
-    },
-    body: JSON.stringify(record),
-  });
-
-  if (!resp.ok) {
-    const text = await resp.text();
-    let err;
-    try { err = JSON.parse(text); } catch { err = { raw: text }; }
-    throw new Error(err?.message || err?.error || `DB insert error ${resp.status}`);
-  }
-}
-
 async function handleComprovanteUpload(event) {
   try {
     const parsed = parseMultipartFormData(event);
@@ -917,24 +891,54 @@ async function handleComprovanteUpload(event) {
     const customerCpf = onlyDigits(fields["customer_cpf"] || "", 11);
     const customerEmail = String(fields["customer_email"] || "").trim();
 
+    if (!transactionId) return json(400, { success: false, error: "TRX da transação não informado" });
+    if (!customerName) return json(400, { success: false, error: "Nome do cliente não informado" });
+    if (!fileData.contentType.startsWith("image/") && fileData.contentType !== "application/pdf") {
+      return json(400, { success: false, error: "Envie uma imagem ou um arquivo PDF" });
+    }
+    if (!fileData.data.length || fileData.data.length > MAX_COMPROVANTE_BYTES) {
+      return json(400, { success: false, error: "O comprovante deve ter no máximo 4 MB" });
+    }
+
     const rawExt = (fileData.filename.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
     const safeExt = rawExt || "bin";
     const safeTxId = transactionId.replace(/[^a-zA-Z0-9_-]/g, "_") || "unknown";
-    const filename = `${safeTxId}_${Date.now()}.${safeExt}`;
-
-    const { publicUrl } = await uploadToSupabaseStorage(fileData.data, filename, fileData.contentType);
-
-    await insertSupabaseComprovante({
+    const now = new Date();
+    const id = `${now.getTime()}-${safeTxId}-${Math.random().toString(36).slice(2, 9)}`;
+    const fileKey = `files/${id}.${safeExt}`;
+    const dateParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(now).reduce((acc, part) => ({ ...acc, [part.type]: part.value }), {});
+    const dateBrt = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+    const recordKey = `records/${dateBrt}/${id}.json`;
+    const record = {
+      id,
       transaction_id: transactionId,
+      trx: transactionId,
       customer_name: customerName,
       customer_cpf: customerCpf,
       customer_email: customerEmail,
-      file_url: publicUrl,
-      file_path: filename,
-      created_at: new Date().toISOString(),
-    });
+      original_filename: fileData.filename,
+      content_type: fileData.contentType,
+      size: fileData.data.length,
+      file_key: fileKey,
+      file_path: fileKey,
+      date_brt: dateBrt,
+      created_at: now.toISOString(),
+    };
 
-    return json(200, { success: true, file_url: publicUrl });
+    const store = await getComprovantesStore();
+    await store.set(fileKey, fileData.data, {
+      metadata: { contentType: fileData.contentType, originalFilename: fileData.filename },
+    });
+    try {
+      await store.setJSON(recordKey, record);
+    } catch (e) {
+      try { await store.delete(fileKey); } catch {}
+      throw e;
+    }
+
+    return json(200, { success: true, id, transaction_id: transactionId });
   } catch (e) {
     console.error("handleComprovanteUpload error:", e);
     return json(500, { success: false, error: String(e.message || e) });
@@ -973,6 +977,7 @@ exports.handler = async (event) => {
   if (route === "/api/log-access") return json(200, { ok: true });
   if (route === "/api/notify-approved") return json(200, { success: true });
   if (route === "/api/admin/comprovantes") return handleAdminComprovantes(event);
+  if (route === "/api/admin/comprovantes/file") return handleAdminComprovanteFile(event);
   if (route === "/api/comprovantes/upload.php") return handleComprovanteUpload(event);
 
   return json(404, { status: 404, statusMsg: "Rota não encontrada", route });

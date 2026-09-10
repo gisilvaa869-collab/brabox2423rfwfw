@@ -339,7 +339,7 @@
       <thead>
         <tr>
           <th>#</th>
-          <th>Transaction ID</th>
+          <th>TRX</th>
           <th>Nome</th>
           <th>CPF</th>
           <th>E-mail</th>
@@ -385,10 +385,6 @@
     const c = String(cpf || '').replace(/\D/g, '');
     if (c.length !== 11) return cpf || '—';
     return `${c.slice(0,3)}.${c.slice(3,6)}.${c.slice(6,9)}-${c.slice(9)}`;
-  }
-
-  function isImageUrl(url) {
-    return /\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?|$)/i.test(url);
   }
 
   // ── elements ──
@@ -543,8 +539,8 @@
     rows.forEach(function (row, i) {
       const tr = document.createElement('tr');
 
-      const fileUrl = row.file_url || '';
-      const isImg = isImageUrl(fileUrl);
+      const fileKey = row.file_key || row.file_path || '';
+      const isImg = String(row.content_type || '').startsWith('image/');
 
       tr.innerHTML = `
         <td>${i + 1}</td>
@@ -554,8 +550,8 @@
         <td>${esc(row.customer_email || '—')}</td>
         <td class="time-cell">${fmtDateTime(row.created_at)}</td>
         <td class="thumb-cell">
-          ${fileUrl
-            ? `<a href="${esc(fileUrl)}" target="_blank" ${isImg ? 'data-lightbox="1"' : ''} rel="noopener noreferrer">
+          ${fileKey
+            ? `<a href="#" data-file-key="${esc(fileKey)}" data-is-image="${isImg ? '1' : '0'}">
                 ${isImg ? '&#128247; Ver imagem' : '&#128196; Abrir'}
                </a>`
             : '<span style="color:var(--muted)">—</span>'
@@ -565,11 +561,10 @@
       tbody.appendChild(tr);
     });
 
-    // Attach lightbox listeners
-    tbody.querySelectorAll('a[data-lightbox]').forEach(function (a) {
+    tbody.querySelectorAll('a[data-file-key]').forEach(function (a) {
       a.addEventListener('click', function (e) {
         e.preventDefault();
-        openLightbox(a.href);
+        openStoredFile(a.dataset.fileKey, a.dataset.isImage === '1');
       });
     });
   }
@@ -583,7 +578,39 @@
   }
 
   // ── lightbox ──
+  let activeObjectUrl = '';
+
+  async function openStoredFile(key, isImage) {
+    const popup = isImage ? null : window.open('', '_blank');
+    try {
+      const res = await fetch('/api/admin/comprovantes/file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: getStoredPassword(), key }),
+      });
+      if (res.status === 401) {
+        if (popup) popup.close();
+        clearStoredPassword();
+        showLogin();
+        return;
+      }
+      if (!res.ok) throw new Error('Não foi possível abrir o comprovante.');
+      const objectUrl = URL.createObjectURL(await res.blob());
+      if (isImage) {
+        openLightbox(objectUrl);
+      } else if (popup) {
+        popup.location.href = objectUrl;
+        setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 60000);
+      }
+    } catch (e) {
+      if (popup) popup.close();
+      alert(e.message || 'Erro ao abrir comprovante.');
+    }
+  }
+
   function openLightbox(src) {
+    if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+    activeObjectUrl = src;
     lightboxImg.src = src;
     lightbox.classList.add('open');
   }
@@ -591,6 +618,8 @@
   function closeLightbox() {
     lightbox.classList.remove('open');
     lightboxImg.src = '';
+    if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+    activeObjectUrl = '';
   }
 
   lightboxClose.addEventListener('click', closeLightbox);

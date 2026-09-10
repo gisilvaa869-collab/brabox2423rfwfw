@@ -1,0 +1,7 @@
+{
+  "name": "cnh-netlify-functions",
+  "private": true,
+  "dependencies": {
+    "@netlify/blobs": "^11.0.3"
+  }
+}

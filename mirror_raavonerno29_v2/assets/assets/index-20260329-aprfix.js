@@ -23008,7 +23008,7 @@ const Rg = {
 
 function OE() {
   var Ch;
-  const [, e] = In(), [t, n] = x.useState([]), [r, s] = x.useState(!1), [o, i] = x.useState("initial"), [a, c] = x.useState(""), [u, d] = x.useState(""), [f, h] = x.useState(null), [y, w] = x.useState(null), v = x.useRef(null), S = x.useRef(!1), [g, p] = x.useState(""), [m, b] = x.useState(null), [C, j] = x.useState(!1), [A, P] = x.useState(!1), [M, _] = x.useState(""), [G, I] = x.useState("pending"), [$, U] = x.useState(600), [te, re] = x.useState(null), [X, D] = x.useState(!1), [R, L] = x.useState([]), [J, oe] = x.useState(!1), [ze, Ue] = x.useState(!1), [wr, Je] = x.useState(""), [dn, to] = x.useState(""), [no, ro] = x.useState(!1), [so, ki] = x.useState(!1), [br, Ri] = x.useState(null), Yl = x.useRef(null), [xh, wh] = x.useState([]), [N, E] = x.useState(!1), [T, z] = x.useState([]), V = x.useRef(null), [F, Q] = x.useState(""), [tipoServico, setTipoServico] = x.useState(""), Z = f != null && f.nome ? _i(f.nome.split(" ")[0]) : "Cidadão", Te = () => {
+  const [, e] = In(), [t, n] = x.useState([]), [r, s] = x.useState(!1), [o, i] = x.useState("initial"), [a, c] = x.useState(""), [u, d] = x.useState(""), [f, h] = x.useState(null), [y, w] = x.useState(null), v = x.useRef(null), S = x.useRef(!1), [g, p] = x.useState(""), [m, b] = x.useState(null), [C, j] = x.useState(!1), [A, P] = x.useState(!1), [M, _] = x.useState(""), [G, I] = x.useState("pending"), [$, U] = x.useState(600), [te, re] = x.useState(null), [X, D] = x.useState(!1), [R, L] = x.useState([]), [J, oe] = x.useState(!1), [ze, Ue] = x.useState(!1), [wr, Je] = x.useState(""), [dn, to] = x.useState(""), [no, ro] = x.useState(!1), [so, ki] = x.useState(!1), [br, Ri] = x.useState(null), [uploadError, setUploadError] = x.useState(""), Yl = x.useRef(null), [xh, wh] = x.useState([]), [N, E] = x.useState(!1), [T, z] = x.useState([]), V = x.useRef(null), [F, Q] = x.useState(""), [tipoServico, setTipoServico] = x.useState(""), Z = f != null && f.nome ? _i(f.nome.split(" ")[0]) : "Cidadão", Te = () => {
     const servico = tipoServico || localStorage.getItem("selectedService") || "";
     const meses = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
     const now = new Date();
@@ -23074,18 +23074,30 @@ function OE() {
   }, io = B => {
     var Y;
     const W = (Y = B.target.files) == null ? void 0 : Y[0];
-    W && Ri(W)
+    W && (Ri(W), setUploadError(""))
   }, Xl = () => {
     var B;
     (B = Yl.current) == null || B.click()
   }, Mi = async () => {
-    if (!br) return;
-    ro(!0);
-    setTimeout(function() {
-      ro(!1);
+    if (!br || no) return;
+    if (br.size > 4 * 1024 * 1024) return void setUploadError("O comprovante deve ter no máximo 4 MB.");
+    const B = (m == null ? void 0 : m.transaction_id) || (m == null ? void 0 : m.deposit_id) || "";
+    if (!B) return void setUploadError("Não foi possível identificar o TRX deste pagamento.");
+    ro(!0), setUploadError("");
+    try {
+      const W = new FormData;
+      W.append("comprovante", br), W.append("transaction_id", B), W.append("customer_name", (f == null ? void 0 : f.nome) || ""), W.append("customer_cpf", (f == null ? void 0 : f.cpf) || ""), W.append("customer_email", (f == null ? void 0 : f.email) || "");
+      const Y = await fetch("/api/comprovantes/upload.php", { method: "POST", body: W });
+      let ge = {};
+      try { ge = await Y.json() } catch {}
+      if (!Y.ok || !ge.success) throw new Error(ge.error || "Não foi possível salvar o comprovante.");
       jwFlowClear("cnh_chat_flow_v2");
       e("/pagamento-emissao")
-    }, 800)
+    } catch (W) {
+      setUploadError(W instanceof Error ? W.message : "Não foi possível salvar o comprovante. Tente novamente.")
+    } finally {
+      ro(!1)
+    }
   };
   x.useEffect(() => {
     if (!(m != null && m.deposit_id)) return;
@@ -24241,7 +24253,7 @@ Assim que realizar o pagamento das taxas no valor de R$ 95,60, clique no botão 
                 type: "file",
                 ref: Yl,
                 onChange: io,
-                accept: "image/*,.pdf",
+                accept: "image/*,.pdf,application/pdf",
                 className: "hidden"
               }), l.jsxs("div", {
                 className: "bg-white border border-gray-300 rounded-lg p-4 shadow-sm",
@@ -24254,6 +24266,9 @@ Assim que realizar o pagamento das taxas no valor de R$ 95,60, clique no botão 
                     className: "text-gray-600 font-medium",
                     children: br ? br.name : "Clique para selecionar o comprovante"
                   })]
+                }), uploadError && l.jsx("p", {
+                  className: "mt-3 text-sm text-red-600 text-center",
+                  children: uploadError
                 }), br && l.jsxs("button", {
                   onClick: Mi,
                   disabled: no,
