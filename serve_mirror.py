@@ -43,6 +43,12 @@ DEFAULT_BLACKCAT_API_BASE = 'https://api.blackcatoficial.com/api'
 PIX_AMOUNT_CENTS = int(os.environ.get('PIX_AMOUNT_CENTS', '9560') or '9560')
 PIX_EXPIRES_IN_DAYS = int(os.environ.get('PIX_EXPIRES_IN_DAYS', '1') or '1')
 PIX_ITEM_TITLE = os.environ.get('PIX_ITEM_TITLE', 'pagamento pix')
+PIX_PRICE_REAIS = {
+    'administrative': 95.6,
+    'medical': 127,
+    'issuance': 127,
+    'psychological': 150,
+}
 PAID_STATUS_VALUES = {'paid', 'approved', 'succeeded', 'success', 'completed', 'confirmed', 'pago'}
 
 PIX_STATUS_BY_TXID = {}
@@ -631,13 +637,17 @@ def make_handler(root: Path):
 
             if path.startswith('/api/payment/payment.php') or path.startswith('/api/payment/payment_second.php') or path.startswith('/api/payment/payment_fixo.php'):
                 try:
-                    # Keep compatibility with existing frontend payload.
-                    if 'amount' not in body and path.endswith('payment_second.php'):
-                        body['amount'] = 127
-                    if 'amount' not in body and str(body.get('payment_type') or '').lower() == 'emissao':
-                        body['amount'] = 127
-                    if 'amount' not in body and path.endswith('payment_fixo.php'):
-                        body['amount'] = 95.6
+                    payment_type = str(body.get('payment_type') or '').strip().lower()
+                    if path.endswith('payment.php'):
+                        body['amount'] = PIX_PRICE_REAIS['administrative']
+                    elif path.endswith('payment_second.php'):
+                        body['amount'] = PIX_PRICE_REAIS['medical']
+                    elif payment_type == 'emissao':
+                        body['amount'] = PIX_PRICE_REAIS['issuance']
+                    elif payment_type == 'psicologico':
+                        body['amount'] = PIX_PRICE_REAIS['psychological']
+                    else:
+                        body['amount'] = PIX_PRICE_REAIS['administrative']
                     result = create_blackcat_pix(body)
                     if not result.get('ok'):
                         payload = result.get('payload') if isinstance(result.get('payload'), dict) else {}

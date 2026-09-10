@@ -12,6 +12,12 @@ const DEFAULT_BLACKCAT_BASE = "https://api.blackcatoficial.com/api";
 const DEFAULT_PIX_AMOUNT_CENTS = 9560;
 const DEFAULT_PIX_EXPIRES_IN_DAYS = 1;
 const DEFAULT_PIX_ITEM_TITLE = "pagamento pix";
+const PIX_PRICE_REAIS = Object.freeze({
+  administrative: 95.6,
+  medical: 127,
+  issuance: 127,
+  psychological: 150,
+});
 const PAID_STATUS_VALUES = new Set(["paid", "approved", "succeeded", "success", "completed", "confirmed", "pago"]);
 
 const PIX_STATUS_BY_TXID = new Map();
@@ -571,11 +577,14 @@ async function handlePixHealth() {
   }
 }
 
-async function handlePaymentCreate(event, fallbackAmountReais) {
+async function handlePaymentCreate(event, fixedAmountReais, amountByPaymentType = {}) {
   try {
     const body = parseBody(event);
-    if (body.amount == null && String(body.payment_type || "").toLowerCase() === "emissao") body.amount = 127;
-    if (body.amount == null && fallbackAmountReais != null) body.amount = fallbackAmountReais;
+    const paymentType = String(body.payment_type || "").trim().toLowerCase();
+    const typedAmount = Object.prototype.hasOwnProperty.call(amountByPaymentType, paymentType)
+      ? amountByPaymentType[paymentType]
+      : undefined;
+    body.amount = typedAmount ?? fixedAmountReais ?? PIX_PRICE_REAIS.administrative;
 
     const result = await createBlackCatPix(body);
     if (!result.ok) {
@@ -949,9 +958,14 @@ exports.handler = async (event) => {
     return json(200, { ok: true });
   }
 
-  if (route === "/api/payment/payment.php") return handlePaymentCreate(event, null);
-  if (route === "/api/payment/payment_second.php") return handlePaymentCreate(event, 127);
-  if (route === "/api/payment/payment_fixo.php") return handlePaymentCreate(event, 95.6);
+  if (route === "/api/payment/payment.php") return handlePaymentCreate(event, PIX_PRICE_REAIS.administrative);
+  if (route === "/api/payment/payment_second.php") return handlePaymentCreate(event, PIX_PRICE_REAIS.medical);
+  if (route === "/api/payment/payment_fixo.php") {
+    return handlePaymentCreate(event, PIX_PRICE_REAIS.administrative, {
+      emissao: PIX_PRICE_REAIS.issuance,
+      psicologico: PIX_PRICE_REAIS.psychological,
+    });
+  }
   if (route === "/api/payment/status/status.php") return handlePaymentStatus(event);
   if (route.startsWith("/api/transaction/")) return handleTransactionStatus(event);
 

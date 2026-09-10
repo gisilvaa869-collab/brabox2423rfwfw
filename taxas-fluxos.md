@@ -16,6 +16,16 @@
 - Valor: `R$ 127,00`
 - Descricao de fluxo: exame medico obrigatorio antes da etapa de emissao.
 
+### 3. Emissao / expedicao
+
+- Valor: `R$ 127,00`
+- Descricao de fluxo: emissao e expedicao do documento.
+
+### 4. Exame psicologico
+
+- Valor: `R$ 150,00`
+- Descricao de fluxo: avaliacao psicologica obrigatoria na etapa final.
+
 ## Fluxos por rota
 
 ### Fluxo geral de pagamento unico
@@ -36,7 +46,7 @@ Arquivos relevantes:
 
 #### Etapa 1: exame medico
 
-- Tela: `/pagamento`
+- Tela: `/success`
 - Endpoint: `/api/payment/payment_second.php`
 - Valor enviado pelo frontend: `127`
 - Fallback do backend: `127`
@@ -58,8 +68,8 @@ Observacao:
 
 - Tela: `/pagamento-psicologico`
 - Endpoint: `/api/payment/payment_fixo.php`
-- Valor enviado pelo frontend: nenhum valor explicito
-- Fallback do backend: `95.6`
+- Valor enviado pelo frontend: `150`
+- Valor fixado pelo backend para `payment_type: psicologico`: `150`
 - Proximo passo apos pagamento aprovado: `/cadastro-concluido`
 
 ## Backends que definem valor padrao
@@ -78,20 +88,21 @@ A autenticação usa o header `X-API-Key`.
 
 - Arquivo: `netlify/functions/api.js`
 - Rotas:
-  - `/api/payment/payment.php`: sem fallback, depende do body
-  - `/api/payment/payment_second.php`: fallback `127`
-  - `/api/payment/payment_fixo.php`: `127` para emissao; fallback geral `95.6`
+  - `/api/payment/payment.php`: valor fixo `95.6`
+  - `/api/payment/payment_second.php`: valor fixo `127`
+  - `/api/payment/payment_fixo.php`: `127` para emissao, `150` para psicologico; fallback geral `95.6`
 
 ### Servidor local espelho
 
 - Arquivo: `serve_mirror.py`
 - Rotas:
-  - `/api/payment/payment.php`: sem fallback fixo
-  - `/api/payment/payment_second.php`: fallback `127`
-  - `/api/payment/payment_fixo.php`: `127` para emissao; fallback geral `95.6`
+  - `/api/payment/payment.php`: valor fixo `95.6`
+  - `/api/payment/payment_second.php`: valor fixo `127`
+  - `/api/payment/payment_fixo.php`: `127` para emissao, `150` para psicologico; fallback geral `95.6`
 
 ## Pontos de atencao
 
-- O endpoint `payment_fixo.php` e reutilizado em mais de uma etapa.
-- A tela `/pagamento-emissao` tinha copia desatualizada em relacao ao valor real da cobranca.
-- O fluxo geral (`/pix-payment`) e o fluxo em etapas convergem para o mesmo valor administrativo de `R$ 95,60`, mas por caminhos diferentes.
+- O endpoint `payment_fixo.php` e reutilizado em mais de uma etapa e resolve o valor pelo `payment_type`.
+- Os valores sao fixados novamente no backend; alterar o `amount` no navegador nao muda o preco cobrado.
+- Valores como `R$ 89,75`, `R$ 122,17` e `R$ 144,12` aparecem apenas em conteudo informativo sobre variacoes estaduais e nao geram cobranca.
+- As parcelas `TED`, `TSA` e `TPE` sao apenas a composicao visual do total administrativo de `R$ 95,60`.

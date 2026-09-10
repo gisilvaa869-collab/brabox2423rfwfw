@@ -14996,8 +14996,8 @@ function gp() {
     }
     const j = {
       content_type: "product",
-      content_id: "cnh_brasil_taxa_emissao",
-      content_name: "Taxa Emissao CNH - CNH do Brasil",
+      content_id: "cnh_brasil_exame_medico",
+      content_name: "Exame Médico Obrigatório - CNH do Brasil",
       value: 127,
       currency: "BRL",
       email: b,
@@ -15064,7 +15064,7 @@ function gp() {
           body: JSON.stringify({
             nome: C.nome,
             cpf: C.cpf,
-            valor: 95.6,
+            valor: 127,
             email: C.email || "",
             telefone: C.phone || "",
             detran: j
@@ -15662,6 +15662,7 @@ function gPsicologico() {
                 customer_email: b.email || "cliente@email.com",
                 customer_phone: b.phone || "11999999999",
                 customer_cpf: b.cpf,
+                amount: 150,
                 payment_type: "psicologico"
               })
             })).json();
