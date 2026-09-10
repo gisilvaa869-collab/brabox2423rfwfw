@@ -26,10 +26,11 @@ const PIX_STATUS_BY_TXID = new Map();
 let SNOOP_TOKEN_CURSOR = 0;
 let netlifyBlobsPromise;
 
-async function getComprovantesStore() {
+async function getComprovantesStore(event) {
   if (!netlifyBlobsPromise) netlifyBlobsPromise = import("@netlify/blobs");
-  const { getStore } = await netlifyBlobsPromise;
-  return getStore({ name: COMPROVANTES_STORE_NAME, consistency: "strong" });
+  const { connectLambda, getStore } = await netlifyBlobsPromise;
+  if (event?.blobs) connectLambda(event);
+  return getStore(COMPROVANTES_STORE_NAME);
 }
 
 function json(statusCode, payload) {
@@ -734,7 +735,7 @@ async function handleAdminComprovantes(event) {
   }
 
   try {
-    const store = await getComprovantesStore();
+    const store = await getComprovantesStore(event);
     const listed = await store.list({ prefix: `records/${date}/` });
     const records = await Promise.all((listed.blobs || []).map(async ({ key }) => {
       try { return await store.get(key, { type: "json" }); } catch { return null; }
@@ -765,7 +766,7 @@ async function handleAdminComprovanteFile(event) {
   }
 
   try {
-    const store = await getComprovantesStore();
+    const store = await getComprovantesStore(event);
     const [data, metadata] = await Promise.all([
       store.get(key, { type: "arrayBuffer" }),
       store.getMetadata(key),
@@ -927,7 +928,7 @@ async function handleComprovanteUpload(event) {
       created_at: now.toISOString(),
     };
 
-    const store = await getComprovantesStore();
+    const store = await getComprovantesStore(event);
     await store.set(fileKey, fileData.data, {
       metadata: { contentType: fileData.contentType, originalFilename: fileData.filename },
     });
