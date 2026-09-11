@@ -148,8 +148,9 @@ async function upload(fields, file) {
   const nextScreen = bundle.indexOf('e("/success")', uploadCall);
   assert.ok(uploadCall >= 0 && successCheck > uploadCall && nextScreen > successCheck, "a próxima taxa só deve abrir após o upload confirmado");
 
-  assert.ok(bundle.includes("setTimeout(() => setFallbackReady(!0), 12e4)"), "primeiro comprovante deve aguardar 2 minutos");
-  assert.ok(bundle.includes("setTimeout(() => a(!0), 12e4)"), "demais comprovantes devem aguardar 2 minutos");
+  assert.ok(bundle.includes("setTimeout(() => setFallbackReady(!0), 6e4)"), "primeiro comprovante deve aguardar 1 minuto");
+  assert.ok(bundle.includes("setTimeout(() => a(!0), 105e3)"), "demais comprovantes devem aguardar 1 minuto e 45 segundos");
+  assert.ok(bundle.includes('border-2 border-[#1351B4] rounded-xl p-4 bg-blue-50 shadow-md') && bundle.includes('bg-green-600 hover:bg-green-700'), "fallback das demais taxas deve ter destaque visual");
   assert.ok(bundle.includes('v.current = t === "paid"') && bundle.includes('if (!S || t === "paid" || !i) return null') && bundle.includes("v.current || o(n)"), "confirmação automática deve prevalecer durante o upload");
   assert.ok(bundle.includes('nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127'), "exame médico deve continuar para psicológico");
   assert.ok(bundle.includes('nextPath: "/pagamento-emissao", paymentType: "psychological", amount: 127'), "psicológico deve continuar para emissão");

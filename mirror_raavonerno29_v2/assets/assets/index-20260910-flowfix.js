@@ -14985,7 +14985,7 @@ function PaymentReceiptFallback({ payment: e, status: t, nextPath: n, paymentTyp
   x.useEffect(() => {
     if (!S || t === "paid") return a(!1), void 0;
     a(!1);
-    const g = setTimeout(() => a(!0), 12e4);
+    const g = setTimeout(() => a(!0), 105e3);
     return () => clearTimeout(g)
   }, [S, t === "paid"]);
   if (!S || t === "paid" || !i) return null;
@@ -15010,8 +15010,8 @@ function PaymentReceiptFallback({ payment: e, status: t, nextPath: n, paymentTyp
     }
   };
   return l.jsxs("div", {
-    className: "mt-6 border-t pt-5",
-    children: [l.jsx("p", { className: "text-sm text-gray-700 text-center mb-3", children: "O pagamento ainda não foi reconhecido. Se você já pagou, envie o comprovante para continuar." }), l.jsx("input", { type: "file", ref: w, accept: "image/*,.pdf,application/pdf", className: "hidden", onChange: p => { var m; const b = (m = p.target.files) == null ? void 0 : m[0]; b && (u(b), y("")) } }), l.jsx("button", { type: "button", onClick: () => { var p; return (p = w.current) == null ? void 0 : p.click() }, className: "w-full p-3 border-2 border-dashed border-gray-300 rounded-lg text-gray-700 hover:border-[#1351B4]", children: c ? c.name : "Selecionar imagem ou PDF" }), h && l.jsx("p", { className: "mt-2 text-sm text-red-600 text-center", children: h }), c && l.jsx("button", { type: "button", onClick: g, disabled: d, className: "w-full mt-3 p-3 bg-green-600 text-white rounded-lg font-medium disabled:opacity-50", children: d ? "Enviando..." : "Enviar comprovante e continuar" })]
+    className: "mt-6 border-2 border-[#1351B4] rounded-xl p-4 bg-blue-50 shadow-md",
+    children: [l.jsx("p", { className: "text-base font-semibold text-[#1351B4] text-center mb-3", children: "O pagamento ainda não foi reconhecido. Se você já pagou, envie o comprovante para continuar." }), l.jsx("input", { type: "file", ref: w, accept: "image/*,.pdf,application/pdf", className: "hidden", onChange: p => { var m; const b = (m = p.target.files) == null ? void 0 : m[0]; b && (u(b), y("")) } }), l.jsx("button", { type: "button", onClick: () => { var p; return (p = w.current) == null ? void 0 : p.click() }, className: "w-full p-4 bg-white border-2 border-dashed border-[#1351B4] rounded-lg text-[#1351B4] font-semibold hover:bg-blue-100 transition-colors", children: c ? c.name : "Selecionar imagem ou PDF" }), h && l.jsx("p", { className: "mt-2 text-sm text-red-600 text-center font-medium", children: h }), c && l.jsx("button", { type: "button", onClick: g, disabled: d, className: "w-full mt-3 p-4 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold shadow-md transition-colors disabled:opacity-50", children: d ? "Enviando..." : "Enviar comprovante e continuar" })]
   })
 }
 
@@ -23149,7 +23149,7 @@ function OE() {
     return () => clearInterval(B)
   }, [m == null ? void 0 : m.deposit_id, Di]), x.useEffect(() => {
     if (o !== "awaiting_payment" || G === "paid") return setFallbackReady(!1), void 0;
-    const B = setTimeout(() => setFallbackReady(!0), 12e4);
+    const B = setTimeout(() => setFallbackReady(!0), 6e4);
     return () => clearTimeout(B)
   }, [o, G]), x.useEffect(() => {
     if (o !== "awaiting_payment" || $ <= 0) return;
