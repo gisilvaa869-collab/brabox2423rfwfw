@@ -22938,7 +22938,7 @@ function IE() {
             }), l.jsxs("ul", {
               className: "text-sm text-blue-800 space-y-2",
               children: [l.jsx("li", {
-                children: "• Aguarde a confirmação por e-mail em até 48 horas"
+                children: "• Aguarde a confirmação por e-mail e telefone pelos próximos 7 dias"
               }), l.jsx("li", {
                 children: "• Você receberá instruções para agendar suas aulas"
               }), l.jsx("li", {
