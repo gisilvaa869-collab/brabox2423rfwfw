@@ -2,8 +2,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const objects = new Map();
+const paymentRequests = [];
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(input);
+  if (url.hostname === "api.blackcatoficial.com") {
+    if ((init.method || "GET").toUpperCase() === "POST") {
+      const request = JSON.parse(init.body || "{}");
+      paymentRequests.push(request);
+      return Response.json({ data: { transactionId: `PAY-${paymentRequests.length}`, status: "pending", pix: { qrcode: "PIX-COPIA-E-COLA" } } });
+    }
+    return Response.json({ data: { transactionId: url.pathname.split("/").at(-2), status: "paid" } });
+  }
   const root = "/test-site/site:comprovantes";
   const key = decodeURIComponent(url.pathname.slice(root.length)).replace(/^\//, "");
   const method = (init.method || "GET").toUpperCase();
@@ -33,6 +42,7 @@ globalThis.fetch = async (input, init = {}) => {
 };
 
 process.env.ADMIN_PASSWORD = "senha-teste";
+process.env.BLACKCAT_API_KEY = "test-key";
 const { handler } = require("../netlify/functions/api.js");
 
 const lambdaContext = {
@@ -64,6 +74,23 @@ async function upload(fields, file) {
 }
 
 (async () => {
+  const customer = { customer_name: "Cliente Teste", customer_cpf: "12345678901", customer_email: "cliente@example.com" };
+  const paymentCases = [
+    ["/api/payment/payment.php", {}, 95.6],
+    ["/api/payment/payment_second.php", { payment_type: "medical" }, 127],
+    ["/api/payment/payment_fixo.php", { payment_type: "emissao" }, 150],
+    ["/api/payment/payment_fixo.php", { payment_type: "psicologico" }, 127],
+  ];
+  for (const [path, extra, expectedAmount] of paymentCases) {
+    const response = await handler(event(path, { body: JSON.stringify({ ...customer, amount: 1, ...extra }) }));
+    const body = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(body.amount, expectedAmount, `${path} deve gerar o valor correto`);
+  }
+  assert.deepEqual(paymentRequests.map(({ amount }) => amount), [9560, 12700, 15000, 12700]);
+  const paid = await handler(event("/api/payment/status/status.php", { rawUrl: "https://site.test/api/payment/status/status.php?id=PAY-1" }));
+  assert.equal(JSON.parse(paid.body).status, "paid", "consulta simulada deve reconhecer pagamento");
+
   const denied = await handler(event("/api/admin/comprovantes", { body: JSON.stringify({ password: "errada", date: "2026-09-10" }) }));
   assert.equal(denied.statusCode, 401, "painel deve rejeitar senha incorreta");
 
@@ -93,8 +120,19 @@ async function upload(fields, file) {
   const afterRetry = await handler(event("/api/admin/comprovantes", { body: JSON.stringify({ password: "senha-teste", date: record.date_brt }) }));
   assert.equal(JSON.parse(afterRetry.body).total, 1, "reenvio do mesmo TRX não deve duplicar o registro");
 
-  const pdf = await upload({ ...common, transaction_id: "TRX-PDF" }, { name: "comprovante.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 test") });
-  assert.equal(pdf.statusCode, 200, pdf.body);
+  const proofCases = [
+    [{ ...common, transaction_id: "TRX-ADMIN", payment_type: "administrative", amount: "95.6" }, { name: "admin.jpg", type: "image/jpeg", data: Buffer.from([0xff, 0xd8, 0xff]) }],
+    [{ ...common, transaction_id: "TRX-MEDICAL", payment_type: "medical", amount: "127" }, { name: "medical.webp", type: "image/webp", data: Buffer.from("RIFFtestWEBP") }],
+    [{ ...common, transaction_id: "TRX-PSYCHOLOGICAL", payment_type: "psychological", amount: "127" }, { name: "psychological.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4 test") }],
+  ];
+  for (const [fields, file] of proofCases) {
+    const response = await upload(fields, file);
+    assert.equal(response.statusCode, 200, response.body);
+  }
+  const allProofs = await handler(event("/api/admin/comprovantes", { body: JSON.stringify({ password: "senha-teste", date: record.date_brt }) }));
+  const savedRows = JSON.parse(allProofs.body).comprovantes;
+  assert.equal(savedRows.length, 4, "as quatro modalidades de comprovante devem aparecer no painel");
+  assert.deepEqual(new Set(savedRows.map(({ payment_type }) => payment_type)), new Set(["administrative", "medical", "issuance", "psychological"]));
 
   const invalid = await upload({ ...common, transaction_id: "TRX-TXT" }, { name: "arquivo.txt", type: "text/plain", data: Buffer.from("x") });
   assert.equal(invalid.statusCode, 400);
@@ -102,11 +140,35 @@ async function upload(fields, file) {
   const oversized = await upload({ ...common, transaction_id: "TRX-LARGE" }, { name: "grande.jpg", type: "image/jpeg", data: Buffer.alloc(4 * 1024 * 1024 + 1) });
   assert.equal(oversized.statusCode, 400);
 
-  const bundle = fs.readFileSync("mirror_raavonerno29_v2/assets/assets/index-20260329-aprfix.js", "utf8");
-  const uploadCall = bundle.indexOf('fetch("/api/comprovantes/upload.php"');
+  const bundlePath = "mirror_raavonerno29_v2/assets/assets/index-20260910-flowfix.js";
+  const bundle = fs.readFileSync(bundlePath, "utf8");
+  const chatFlow = bundle.indexOf("function OE()");
+  const uploadCall = bundle.indexOf('fetch("/api/comprovantes/upload.php"', chatFlow);
   const successCheck = bundle.indexOf("if (!Y.ok || !ge.success)", uploadCall);
-  const nextScreen = bundle.indexOf('e("/pagamento-emissao")', uploadCall);
+  const nextScreen = bundle.indexOf('e("/success")', uploadCall);
   assert.ok(uploadCall >= 0 && successCheck > uploadCall && nextScreen > successCheck, "a próxima taxa só deve abrir após o upload confirmado");
+
+  assert.ok(bundle.includes("setTimeout(() => setFallbackReady(!0), 12e4)"), "primeiro comprovante deve aguardar 2 minutos");
+  assert.ok(bundle.includes("setTimeout(() => a(!0), 12e4)"), "demais comprovantes devem aguardar 2 minutos");
+  assert.ok(bundle.includes('v.current = t === "paid"') && bundle.includes('if (!S || t === "paid" || !i) return null') && bundle.includes("v.current || o(n)"), "confirmação automática deve prevalecer durante o upload");
+  assert.ok(bundle.includes('nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127'), "exame médico deve continuar para psicológico");
+  assert.ok(bundle.includes('nextPath: "/pagamento-emissao", paymentType: "psychological", amount: 127'), "psicológico deve continuar para emissão");
+  assert.ok(bundle.includes('nextPath: "/cadastro-concluido", paymentType: "issuance", amount: 150'), "emissão deve concluir o cadastro");
+
+  const component = (start, end) => bundle.slice(bundle.indexOf(start), bundle.indexOf(end));
+  const medicalFrontend = component("function gp()", "function gEmissao()");
+  const issuanceFrontend = component("function gEmissao()", "function gPsicologico()");
+  const psychologicalFrontend = component("function gPsicologico()", "function aj(");
+  assert.ok(medicalFrontend.includes("amount: 127") && medicalFrontend.includes("R$ 127,00") && !medicalFrontend.includes("R$ 150,00"), "médico: tela e PIX devem usar 127");
+  assert.ok(psychologicalFrontend.includes("amount: 127") && psychologicalFrontend.includes("R$ 127,00") && !psychologicalFrontend.includes("R$ 150,00"), "psicológico: tela e PIX devem usar 127");
+  assert.ok(issuanceFrontend.includes("amount: 150") && issuanceFrontend.includes("R$ 150,00") && !issuanceFrontend.includes("R$ 127,00"), "emissão: tela e PIX devem usar 150");
+  const chatFrontend = bundle.slice(chatFlow);
+  assert.ok(chatFrontend.includes('W.append("amount", String((m == null ? void 0 : m.amount) || 95.6))') && chatFrontend.includes("R$ 95,60"), "administrativa: tela e comprovante devem usar 95,60");
+
+  const htmlFiles = fs.readdirSync("mirror_raavonerno29_v2/pages", { recursive: true }).filter((file) => file.endsWith(".html"));
+  const allHtml = htmlFiles.map((file) => fs.readFileSync(`mirror_raavonerno29_v2/pages/${file}`, "utf8")).join("\n");
+  assert.equal((allHtml.match(/index-20260910-flowfix\.js/g) || []).length, 13, "as 13 páginas do funil devem carregar o bundle novo");
+  assert.ok(!allHtml.includes("index-20260329-aprfix.js"), "nenhuma página pode carregar o bundle antigo");
 
   console.log("All receipt checks passed: auth, PNG, second-fee metadata, admin list/read, retry, PDF, type, size and next-screen order");
 })().catch((error) => {

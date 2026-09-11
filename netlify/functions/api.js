@@ -15,8 +15,8 @@ const DEFAULT_PIX_ITEM_TITLE = "pagamento pix";
 const PIX_PRICE_REAIS = Object.freeze({
   administrative: 95.6,
   medical: 127,
-  issuance: 127,
-  psychological: 150,
+  issuance: 150,
+  psychological: 127,
 });
 const PAID_STATUS_VALUES = new Set(["paid", "approved", "succeeded", "success", "completed", "confirmed", "pago"]);
 const COMPROVANTES_STORE_NAME = "comprovantes";

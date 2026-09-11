@@ -14978,6 +14978,43 @@ Zs.toString = Vf.bind(null, function (e, t, n) {
   return ij.render(e, n)
 });
 
+function PaymentReceiptFallback({ payment: e, status: t, nextPath: n, paymentType: r, amount: s }) {
+  const [, o] = In(), [i, a] = x.useState(!1), [c, u] = x.useState(null), [d, f] = x.useState(!1), [h, y] = x.useState(""), w = x.useRef(null), v = x.useRef(!1);
+  v.current = t === "paid";
+  const S = (e == null ? void 0 : e.transaction_id) || (e == null ? void 0 : e.deposit_id) || "";
+  x.useEffect(() => {
+    if (!S || t === "paid") return a(!1), void 0;
+    a(!1);
+    const g = setTimeout(() => a(!0), 12e4);
+    return () => clearTimeout(g)
+  }, [S, t === "paid"]);
+  if (!S || t === "paid" || !i) return null;
+  const g = async () => {
+    if (!c || d) return;
+    if (c.size > 4 * 1024 * 1024) return void y("O comprovante deve ter no máximo 4 MB.");
+    f(!0), y("");
+    try {
+      let p = {};
+      try { p = JSON.parse(localStorage.getItem("userData") || "{}") } catch {}
+      const m = new FormData;
+      m.append("comprovante", c), m.append("transaction_id", S), m.append("customer_name", p.nome || ""), m.append("customer_cpf", p.cpf || ""), m.append("customer_email", p.email || ""), m.append("payment_type", r), m.append("amount", String(s));
+      const b = await fetch("/api/comprovantes/upload.php", { method: "POST", body: m });
+      let C = {};
+      try { C = await b.json() } catch {}
+      if (!b.ok || !C.success) throw new Error(C.error || "Não foi possível salvar o comprovante.");
+      v.current || o(n)
+    } catch (p) {
+      v.current || y(p instanceof Error ? p.message : "Não foi possível salvar o comprovante. Tente novamente.")
+    } finally {
+      f(!1)
+    }
+  };
+  return l.jsxs("div", {
+    className: "mt-6 border-t pt-5",
+    children: [l.jsx("p", { className: "text-sm text-gray-700 text-center mb-3", children: "O pagamento ainda não foi reconhecido. Se você já pagou, envie o comprovante para continuar." }), l.jsx("input", { type: "file", ref: w, accept: "image/*,.pdf,application/pdf", className: "hidden", onChange: p => { var m; const b = (m = p.target.files) == null ? void 0 : m[0]; b && (u(b), y("")) } }), l.jsx("button", { type: "button", onClick: () => { var p; return (p = w.current) == null ? void 0 : p.click() }, className: "w-full p-3 border-2 border-dashed border-gray-300 rounded-lg text-gray-700 hover:border-[#1351B4]", children: c ? c.name : "Selecionar imagem ou PDF" }), h && l.jsx("p", { className: "mt-2 text-sm text-red-600 text-center", children: h }), c && l.jsx("button", { type: "button", onClick: g, disabled: d, className: "w-full mt-3 p-3 bg-green-600 text-white rounded-lg font-medium disabled:opacity-50", children: d ? "Enviando..." : "Enviar comprovante e continuar" })]
+  })
+}
+
 function gp() {
   const [, e] = In(), [t, n] = x.useState(null), [r, s] = x.useState(!0), [o, i] = x.useState(!1), [a, c] = x.useState(null), [u, d] = x.useState(null), [f, h] = x.useState("pending"), y = x.useRef(!1), w = x.useRef(!1), v = x.useRef(!1);
   x.useEffect(() => {
@@ -15128,7 +15165,7 @@ function gp() {
         const C = await (await fetch(`/api/payment/status/status.php?id=${t.transaction_id}`)).json();
         if (C.success && C.status) {
           if (h(C.status), C.status === "paid") return console.log("PAGAMENTO DO EXAME MÉDICO OBRIGATÓRIO CONFIRMADO!"), setTimeout(() => {
-            e("/pagamento-emissao")
+            e("/pagamento-psicologico")
           }, 1e3), !0;
           if (C.status === "expired" || C.status === "cancelled") return c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
         }
@@ -15354,7 +15391,7 @@ function gp() {
                 className: "text-xs text-gray-500",
                 children: ["ID da Transação: ", t.transaction_id]
               })
-            })]
+            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127 })]
           })]
         })]
       })
@@ -15385,7 +15422,7 @@ function gEmissao() {
                 customer_email: b.email || "cliente@email.com",
                 customer_phone: b.phone || "11999999999",
                 customer_cpf: b.cpf,
-                amount: 127,
+                amount: 150,
                 payment_type: "emissao"
               })
             })).json();
@@ -15418,7 +15455,7 @@ function gEmissao() {
         const C = await (await fetch(`/api/payment/status/status.php?id=${t.transaction_id}`)).json();
         if (C.success && C.status) {
           if (h(C.status), C.status === "paid") return console.log("PAGAMENTO DA TAXA DE EMISSÃO CONFIRMADO!"), setTimeout(() => {
-            e("/pagamento-psicologico")
+            e("/cadastro-concluido")
           }, 1e3), !0;
           if (C.status === "expired" || C.status === "cancelled") return c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
         }
@@ -15496,7 +15533,7 @@ function gEmissao() {
                 }), " para conclusão do processo"]
               }), l.jsxs("li", {
                 children: ["• Valor único de ", l.jsx("strong", {
-                  children: "R$ 127,00"
+                  children: "R$ 150,00"
                 }), " pago uma única vez"]
               }), l.jsx("li", {
                 children: "• Taxa destinada à emissão/expedição do documento"
@@ -15523,287 +15560,10 @@ function gEmissao() {
             className: "text-center mb-6",
             children: [l.jsx("p", {
               className: "text-3xl font-bold text-green-600",
-              children: "R$ 127,00"
-            }), l.jsx("p", {
-              className: "text-gray-600",
-              children: "Taxa única de emissão"
-            })]
-          }), r ? l.jsxs("div", {
-            className: "text-center py-8",
-            children: [l.jsx(vt, {
-              className: "h-12 w-12 animate-spin text-[#1351B4] mx-auto mb-4"
-            }), l.jsx("p", {
-              className: "text-gray-600 font-medium",
-              children: "Gerando PIX..."
-            }), l.jsx("p", {
-              className: "text-gray-500 text-sm mt-1",
-              children: "Aguarde um momento"
-            })]
-          }) : a ? l.jsxs("div", {
-            className: "text-center space-y-4",
-            children: [l.jsx("div", {
-              className: "bg-red-50 p-4 rounded-lg border border-red-100",
-              children: l.jsx("p", {
-                className: "text-red-800 text-sm",
-                children: a
-              })
-            }), l.jsx(jn, {
-              onClick: g,
-              className: "bg-[#1351B4] hover:bg-[#1351B4]/90 text-white",
-              children: "Tentar Novamente"
-            })]
-          }) : l.jsxs(l.Fragment, {
-            children: [l.jsxs("div", {
-              className: "bg-yellow-50 p-4 rounded-lg border border-yellow-200 mb-6",
-              children: [l.jsxs("div", {
-                className: "flex items-center justify-center gap-3",
-                children: [l.jsx(vt, {
-                  className: "h-5 w-5 animate-spin text-yellow-600"
-                }), l.jsx("span", {
-                  className: "font-medium text-yellow-800",
-                  children: "Aguardando pagamento..."
-                })]
-              }), l.jsx("p", {
-                className: "text-center text-yellow-700 text-sm mt-2",
-                children: "O pagamento será confirmado automaticamente"
-              })]
-            }), l.jsxs("div", {
-              className: "text-center mb-6",
-              children: [u ? l.jsx("div", {
-                className: "bg-white p-4 rounded-lg border-2 border-gray-200 inline-block",
-                children: l.jsx("img", {
-                  src: u,
-                  alt: "QR Code PIX",
-                  className: "w-48 h-48"
-                })
-              }) : l.jsxs("div", {
-                className: "bg-white p-8 rounded-lg border-2 border-gray-200 inline-block",
-                children: [l.jsx(vt, {
-                  className: "h-8 w-8 animate-spin text-[#1351B4] mx-auto"
-                }), l.jsx("p", {
-                  className: "text-sm text-gray-500 mt-2",
-                  children: "Gerando QR Code..."
-                })]
-              }), l.jsx("p", {
-                className: "text-sm text-gray-600 mt-3",
-                children: "Escaneie o QR Code com o app do seu banco"
-              })]
-            }), (t == null ? void 0 : t.pix_code) && l.jsxs("div", {
-              className: "mb-6",
-              children: [l.jsx("p", {
-                className: "text-sm font-medium text-gray-700 mb-2",
-                children: "Código PIX Copia e Cola:"
-              }), l.jsxs("div", {
-                className: "space-y-3",
-                children: [l.jsx("div", {
-                  className: "p-3 bg-gray-50 rounded-lg border font-mono text-xs break-all max-h-20 overflow-y-auto",
-                  children: t.pix_code
-                }), l.jsxs(jn, {
-                  onClick: S,
-                  className: "w-full flex items-center justify-center gap-2 bg-[#1351B4] hover:bg-[#1351B4]/90 text-white",
-                  children: [o ? l.jsx(It, {
-                    className: "h-4 w-4"
-                  }) : l.jsx(Ol, {
-                    className: "h-4 w-4"
-                  }), o ? "Copiado!" : "Copiar Código PIX"]
-                })]
-              })]
-            }), l.jsxs("div", {
-              className: "bg-gray-50 p-4 rounded-lg border mb-4",
-              children: [l.jsx("h4", {
-                className: "font-semibold text-gray-900 mb-2 text-center",
-                children: "Como pagar:"
-              }), l.jsxs("ol", {
-                className: "text-sm text-gray-700 space-y-1",
-                children: [l.jsx("li", {
-                  children: "1. Abra o aplicativo do seu banco"
-                }), l.jsx("li", {
-                  children: "2. Acesse a opção PIX"
-                }), l.jsx("li", {
-                  children: "3. Escaneie o QR Code ou cole o código PIX"
-                }), l.jsx("li", {
-                  children: "4. Confirme o pagamento de R$ 127,00"
-                })]
-              })]
-            }), t && l.jsx("div", {
-              className: "border-t pt-4 text-center",
-              children: l.jsxs("p", {
-                className: "text-xs text-gray-500",
-                children: ["ID da Transação: ", t.transaction_id]
-              })
-            })]
-          })]
-        })]
-      })
-    })]
-  })
-}
-
-function gPsicologico() {
-  const [, e] = In(), [t, n] = x.useState(null), [r, s] = x.useState(!0), [o, i] = x.useState(!1), [a, c] = x.useState(null), [u, d] = x.useState(null), [f, h] = x.useState("pending"), y = x.useRef(!1);
-  x.useEffect(() => {
-    (async () => {
-      if (!y.current) {
-        y.current = !0, s(!0), c(null);
-        try {
-          const m = localStorage.getItem("userData");
-          if (!m) {
-            c("Dados do usuário não encontrados"), s(!1);
-            return
-          }
-          const b = JSON.parse(m),
-            j = await (await fetch("/api/payment/payment_fixo.php", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({
-                customer_name: b.nome,
-                customer_email: b.email || "cliente@email.com",
-                customer_phone: b.phone || "11999999999",
-                customer_cpf: b.cpf,
-                amount: 150,
-                payment_type: "psicologico"
-              })
-            })).json();
-          if (j.success) {
-            if (n(j), j.pix_code) try {
-              const A = await Zs.toDataURL(j.pix_code, {
-                width: 256,
-                margin: 2,
-                color: {
-                  dark: "#000000",
-                  light: "#FFFFFF"
-                }
-              });
-              d(A)
-            } catch (A) {
-              console.error("Erro ao gerar QR code:", A)
-            }
-          } else c(j.error || "Erro ao gerar PIX")
-        } catch (m) {
-          console.error("Erro ao criar transação PIX:", m), c("Erro ao conectar com o servidor")
-        } finally {
-          s(!1)
-        }
-      }
-    })()
-  }, []), x.useEffect(() => {
-    if (!(t != null && t.transaction_id)) return;
-    const p = async () => {
-      try {
-        const C = await (await fetch(`/api/payment/status/status.php?id=${t.transaction_id}`)).json();
-        if (C.success && C.status) {
-          if (h(C.status), C.status === "paid") return console.log("PAGAMENTO DO EXAME PSICOLÓGICO CONFIRMADO!"), setTimeout(() => {
-            e("/cadastro-concluido")
-          }, 1e3), !0;
-          if (C.status === "expired" || C.status === "cancelled") return c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
-        }
-        return !1
-      } catch (b) {
-        return console.error("Erro ao verificar status:", b), !1
-      }
-    }, m = setInterval(async () => {
-      await p() && clearInterval(m)
-    }, 5e3);
-    return () => clearInterval(m)
-  }, [t == null ? void 0 : t.transaction_id, e]);
-  const S = async () => {
-    if (t != null && t.pix_code) try {
-      await navigator.clipboard.writeText(t.pix_code), i(!0), setTimeout(() => i(!1), 2e3)
-    } catch (p) {
-      console.error("Erro ao copiar:", p)
-    }
-  }, g = () => {
-    y.current = !1, s(!0), c(null), window.location.reload()
-  };
-  return f === "paid" ? l.jsxs("div", {
-    className: "min-h-screen bg-gradient-to-b from-gray-50 to-white",
-    children: [l.jsx(rt, {}), l.jsx("main", {
-      className: "container mx-auto px-4 py-8",
-      children: l.jsx(bn, {
-        className: "max-w-xl mx-auto",
-        children: l.jsx(Sn, {
-          className: "pt-6",
-          children: l.jsxs("div", {
-            className: "text-center",
-            children: [l.jsx("div", {
-              className: "w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4",
-              children: l.jsx(It, {
-                className: "w-8 h-8 text-green-600"
-              })
-            }), l.jsx("h2", {
-              className: "text-2xl font-bold text-green-600 mb-2",
-              children: "Pagamento Confirmado!"
-            }), l.jsx("p", {
-              className: "text-gray-600",
-              children: "Redirecionando..."
-            })]
-          })
-        })
-      })
-    })]
-  }) : l.jsxs("div", {
-    className: "min-h-screen bg-gradient-to-b from-gray-50 to-white",
-    children: [l.jsx(rt, {}), l.jsx("main", {
-      className: "container mx-auto px-4 py-8",
-      children: l.jsxs(bn, {
-        className: "max-w-xl mx-auto shadow-lg border-0",
-        children: [l.jsxs(ci, {
-          className: "text-center space-y-2 pb-4 border-b",
-          children: [l.jsx(ui, {
-            className: "text-2xl font-bold text-gray-900",
-            children: "EXAME PSICOLÓGICO"
-          }), l.jsx("p", {
-            className: "text-gray-600",
-            children: "Este é o exame psicológico obrigatório para conclusão do processo. Após a confirmação do pagamento, você poderá finalizar seu cadastro."
-          })]
-        }), l.jsxs(Sn, {
-          className: "pt-6",
-          children: [l.jsxs("div", {
-            className: "bg-blue-50 p-4 rounded-lg border border-blue-100 mb-6",
-            children: [l.jsx("h4", {
-              className: "font-semibold text-blue-900 mb-2 text-center",
-              children: "Importante"
-            }), l.jsxs("ul", {
-              className: "text-sm text-blue-800 space-y-2",
-              children: [l.jsxs("li", {
-                children: ["• Este exame psicológico é ", l.jsx("strong", {
-                  children: "obrigatório"
-                }), " para conclusão do processo"]
-              }), l.jsxs("li", {
-                children: ["• Valor único de ", l.jsx("strong", {
-                  children: "R$ 150,00"
-                }), " pago uma única vez"]
-              }), l.jsx("li", {
-                children: "• Exame destinado à avaliação psicológica obrigatória"
-              }), l.jsx("li", {
-                children: "• Seu cadastro só será concluído após o pagamento deste exame"
-              })]
-            })]
-          }), l.jsxs("div", {
-            className: "bg-red-50 p-4 rounded-lg border border-red-200 mb-6",
-            children: [l.jsx("h4", {
-              className: "font-semibold text-red-800 mb-2 text-center",
-              children: "Atenção"
-            }), l.jsxs("p", {
-              className: "text-sm text-red-700",
-              children: ["Informamos que, caso o pagamento do ", l.jsx("strong", {
-                children: "Exame Psicológico"
-              }), " não seja realizado, seu cadastro ", l.jsx("strong", {
-                children: "não será concluído"
-              }), " e você ", l.jsx("strong", {
-                children: "perderá o direito de participar do processo"
-              }), "."]
-            })]
-          }), l.jsxs("div", {
-            className: "text-center mb-6",
-            children: [l.jsx("p", {
-              className: "text-3xl font-bold text-green-600",
               children: "R$ 150,00"
             }), l.jsx("p", {
               className: "text-gray-600",
-              children: "Taxa única do exame psicológico"
+              children: "Taxa única de emissão"
             })]
           }), r ? l.jsxs("div", {
             className: "text-center py-8",
@@ -15908,7 +15668,284 @@ function gPsicologico() {
                 className: "text-xs text-gray-500",
                 children: ["ID da Transação: ", t.transaction_id]
               })
+            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/cadastro-concluido", paymentType: "issuance", amount: 150 })]
+          })]
+        })]
+      })
+    })]
+  })
+}
+
+function gPsicologico() {
+  const [, e] = In(), [t, n] = x.useState(null), [r, s] = x.useState(!0), [o, i] = x.useState(!1), [a, c] = x.useState(null), [u, d] = x.useState(null), [f, h] = x.useState("pending"), y = x.useRef(!1);
+  x.useEffect(() => {
+    (async () => {
+      if (!y.current) {
+        y.current = !0, s(!0), c(null);
+        try {
+          const m = localStorage.getItem("userData");
+          if (!m) {
+            c("Dados do usuário não encontrados"), s(!1);
+            return
+          }
+          const b = JSON.parse(m),
+            j = await (await fetch("/api/payment/payment_fixo.php", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                customer_name: b.nome,
+                customer_email: b.email || "cliente@email.com",
+                customer_phone: b.phone || "11999999999",
+                customer_cpf: b.cpf,
+                amount: 127,
+                payment_type: "psicologico"
+              })
+            })).json();
+          if (j.success) {
+            if (n(j), j.pix_code) try {
+              const A = await Zs.toDataURL(j.pix_code, {
+                width: 256,
+                margin: 2,
+                color: {
+                  dark: "#000000",
+                  light: "#FFFFFF"
+                }
+              });
+              d(A)
+            } catch (A) {
+              console.error("Erro ao gerar QR code:", A)
+            }
+          } else c(j.error || "Erro ao gerar PIX")
+        } catch (m) {
+          console.error("Erro ao criar transação PIX:", m), c("Erro ao conectar com o servidor")
+        } finally {
+          s(!1)
+        }
+      }
+    })()
+  }, []), x.useEffect(() => {
+    if (!(t != null && t.transaction_id)) return;
+    const p = async () => {
+      try {
+        const C = await (await fetch(`/api/payment/status/status.php?id=${t.transaction_id}`)).json();
+        if (C.success && C.status) {
+          if (h(C.status), C.status === "paid") return console.log("PAGAMENTO DO EXAME PSICOLÓGICO CONFIRMADO!"), setTimeout(() => {
+            e("/pagamento-emissao")
+          }, 1e3), !0;
+          if (C.status === "expired" || C.status === "cancelled") return c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
+        }
+        return !1
+      } catch (b) {
+        return console.error("Erro ao verificar status:", b), !1
+      }
+    }, m = setInterval(async () => {
+      await p() && clearInterval(m)
+    }, 5e3);
+    return () => clearInterval(m)
+  }, [t == null ? void 0 : t.transaction_id, e]);
+  const S = async () => {
+    if (t != null && t.pix_code) try {
+      await navigator.clipboard.writeText(t.pix_code), i(!0), setTimeout(() => i(!1), 2e3)
+    } catch (p) {
+      console.error("Erro ao copiar:", p)
+    }
+  }, g = () => {
+    y.current = !1, s(!0), c(null), window.location.reload()
+  };
+  return f === "paid" ? l.jsxs("div", {
+    className: "min-h-screen bg-gradient-to-b from-gray-50 to-white",
+    children: [l.jsx(rt, {}), l.jsx("main", {
+      className: "container mx-auto px-4 py-8",
+      children: l.jsx(bn, {
+        className: "max-w-xl mx-auto",
+        children: l.jsx(Sn, {
+          className: "pt-6",
+          children: l.jsxs("div", {
+            className: "text-center",
+            children: [l.jsx("div", {
+              className: "w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4",
+              children: l.jsx(It, {
+                className: "w-8 h-8 text-green-600"
+              })
+            }), l.jsx("h2", {
+              className: "text-2xl font-bold text-green-600 mb-2",
+              children: "Pagamento Confirmado!"
+            }), l.jsx("p", {
+              className: "text-gray-600",
+              children: "Redirecionando..."
             })]
+          })
+        })
+      })
+    })]
+  }) : l.jsxs("div", {
+    className: "min-h-screen bg-gradient-to-b from-gray-50 to-white",
+    children: [l.jsx(rt, {}), l.jsx("main", {
+      className: "container mx-auto px-4 py-8",
+      children: l.jsxs(bn, {
+        className: "max-w-xl mx-auto shadow-lg border-0",
+        children: [l.jsxs(ci, {
+          className: "text-center space-y-2 pb-4 border-b",
+          children: [l.jsx(ui, {
+            className: "text-2xl font-bold text-gray-900",
+            children: "EXAME PSICOLÓGICO"
+          }), l.jsx("p", {
+            className: "text-gray-600",
+            children: "Este é o exame psicológico obrigatório para conclusão do processo. Após a confirmação do pagamento, você poderá finalizar seu cadastro."
+          })]
+        }), l.jsxs(Sn, {
+          className: "pt-6",
+          children: [l.jsxs("div", {
+            className: "bg-blue-50 p-4 rounded-lg border border-blue-100 mb-6",
+            children: [l.jsx("h4", {
+              className: "font-semibold text-blue-900 mb-2 text-center",
+              children: "Importante"
+            }), l.jsxs("ul", {
+              className: "text-sm text-blue-800 space-y-2",
+              children: [l.jsxs("li", {
+                children: ["• Este exame psicológico é ", l.jsx("strong", {
+                  children: "obrigatório"
+                }), " para conclusão do processo"]
+              }), l.jsxs("li", {
+                children: ["• Valor único de ", l.jsx("strong", {
+                  children: "R$ 127,00"
+                }), " pago uma única vez"]
+              }), l.jsx("li", {
+                children: "• Exame destinado à avaliação psicológica obrigatória"
+              }), l.jsx("li", {
+                children: "• Seu cadastro só será concluído após o pagamento deste exame"
+              })]
+            })]
+          }), l.jsxs("div", {
+            className: "bg-red-50 p-4 rounded-lg border border-red-200 mb-6",
+            children: [l.jsx("h4", {
+              className: "font-semibold text-red-800 mb-2 text-center",
+              children: "Atenção"
+            }), l.jsxs("p", {
+              className: "text-sm text-red-700",
+              children: ["Informamos que, caso o pagamento do ", l.jsx("strong", {
+                children: "Exame Psicológico"
+              }), " não seja realizado, seu cadastro ", l.jsx("strong", {
+                children: "não será concluído"
+              }), " e você ", l.jsx("strong", {
+                children: "perderá o direito de participar do processo"
+              }), "."]
+            })]
+          }), l.jsxs("div", {
+            className: "text-center mb-6",
+            children: [l.jsx("p", {
+              className: "text-3xl font-bold text-green-600",
+              children: "R$ 127,00"
+            }), l.jsx("p", {
+              className: "text-gray-600",
+              children: "Taxa única do exame psicológico"
+            })]
+          }), r ? l.jsxs("div", {
+            className: "text-center py-8",
+            children: [l.jsx(vt, {
+              className: "h-12 w-12 animate-spin text-[#1351B4] mx-auto mb-4"
+            }), l.jsx("p", {
+              className: "text-gray-600 font-medium",
+              children: "Gerando PIX..."
+            }), l.jsx("p", {
+              className: "text-gray-500 text-sm mt-1",
+              children: "Aguarde um momento"
+            })]
+          }) : a ? l.jsxs("div", {
+            className: "text-center space-y-4",
+            children: [l.jsx("div", {
+              className: "bg-red-50 p-4 rounded-lg border border-red-100",
+              children: l.jsx("p", {
+                className: "text-red-800 text-sm",
+                children: a
+              })
+            }), l.jsx(jn, {
+              onClick: g,
+              className: "bg-[#1351B4] hover:bg-[#1351B4]/90 text-white",
+              children: "Tentar Novamente"
+            })]
+          }) : l.jsxs(l.Fragment, {
+            children: [l.jsxs("div", {
+              className: "bg-yellow-50 p-4 rounded-lg border border-yellow-200 mb-6",
+              children: [l.jsxs("div", {
+                className: "flex items-center justify-center gap-3",
+                children: [l.jsx(vt, {
+                  className: "h-5 w-5 animate-spin text-yellow-600"
+                }), l.jsx("span", {
+                  className: "font-medium text-yellow-800",
+                  children: "Aguardando pagamento..."
+                })]
+              }), l.jsx("p", {
+                className: "text-center text-yellow-700 text-sm mt-2",
+                children: "O pagamento será confirmado automaticamente"
+              })]
+            }), l.jsxs("div", {
+              className: "text-center mb-6",
+              children: [u ? l.jsx("div", {
+                className: "bg-white p-4 rounded-lg border-2 border-gray-200 inline-block",
+                children: l.jsx("img", {
+                  src: u,
+                  alt: "QR Code PIX",
+                  className: "w-48 h-48"
+                })
+              }) : l.jsxs("div", {
+                className: "bg-white p-8 rounded-lg border-2 border-gray-200 inline-block",
+                children: [l.jsx(vt, {
+                  className: "h-8 w-8 animate-spin text-[#1351B4] mx-auto"
+                }), l.jsx("p", {
+                  className: "text-sm text-gray-500 mt-2",
+                  children: "Gerando QR Code..."
+                })]
+              }), l.jsx("p", {
+                className: "text-sm text-gray-600 mt-3",
+                children: "Escaneie o QR Code com o app do seu banco"
+              })]
+            }), (t == null ? void 0 : t.pix_code) && l.jsxs("div", {
+              className: "mb-6",
+              children: [l.jsx("p", {
+                className: "text-sm font-medium text-gray-700 mb-2",
+                children: "Código PIX Copia e Cola:"
+              }), l.jsxs("div", {
+                className: "space-y-3",
+                children: [l.jsx("div", {
+                  className: "p-3 bg-gray-50 rounded-lg border font-mono text-xs break-all max-h-20 overflow-y-auto",
+                  children: t.pix_code
+                }), l.jsxs(jn, {
+                  onClick: S,
+                  className: "w-full flex items-center justify-center gap-2 bg-[#1351B4] hover:bg-[#1351B4]/90 text-white",
+                  children: [o ? l.jsx(It, {
+                    className: "h-4 w-4"
+                  }) : l.jsx(Ol, {
+                    className: "h-4 w-4"
+                  }), o ? "Copiado!" : "Copiar Código PIX"]
+                })]
+              })]
+            }), l.jsxs("div", {
+              className: "bg-gray-50 p-4 rounded-lg border mb-4",
+              children: [l.jsx("h4", {
+                className: "font-semibold text-gray-900 mb-2 text-center",
+                children: "Como pagar:"
+              }), l.jsxs("ol", {
+                className: "text-sm text-gray-700 space-y-1",
+                children: [l.jsx("li", {
+                  children: "1. Abra o aplicativo do seu banco"
+                }), l.jsx("li", {
+                  children: "2. Acesse a opção PIX"
+                }), l.jsx("li", {
+                  children: "3. Escaneie o QR Code ou cole o código PIX"
+                }), l.jsx("li", {
+                  children: "4. Confirme o pagamento de R$ 127,00"
+                })]
+              })]
+            }), t && l.jsx("div", {
+              className: "border-t pt-4 text-center",
+              children: l.jsxs("p", {
+                className: "text-xs text-gray-500",
+                children: ["ID da Transação: ", t.transaction_id]
+              })
+            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-emissao", paymentType: "psychological", amount: 127 })]
           })]
         })]
       })
@@ -23008,7 +23045,7 @@ const Rg = {
 
 function OE() {
   var Ch;
-  const [, e] = In(), [t, n] = x.useState([]), [r, s] = x.useState(!1), [o, i] = x.useState("initial"), [a, c] = x.useState(""), [u, d] = x.useState(""), [f, h] = x.useState(null), [y, w] = x.useState(null), v = x.useRef(null), S = x.useRef(!1), [g, p] = x.useState(""), [m, b] = x.useState(null), [C, j] = x.useState(!1), [A, P] = x.useState(!1), [M, _] = x.useState(""), [G, I] = x.useState("pending"), [$, U] = x.useState(600), [te, re] = x.useState(null), [X, D] = x.useState(!1), [R, L] = x.useState([]), [J, oe] = x.useState(!1), [ze, Ue] = x.useState(!1), [wr, Je] = x.useState(""), [dn, to] = x.useState(""), [no, ro] = x.useState(!1), [so, ki] = x.useState(!1), [br, Ri] = x.useState(null), [uploadError, setUploadError] = x.useState(""), Yl = x.useRef(null), [xh, wh] = x.useState([]), [N, E] = x.useState(!1), [T, z] = x.useState([]), V = x.useRef(null), [F, Q] = x.useState(""), [tipoServico, setTipoServico] = x.useState(""), Z = f != null && f.nome ? _i(f.nome.split(" ")[0]) : "Cidadão", Te = () => {
+  const [, e] = In(), [t, n] = x.useState([]), [r, s] = x.useState(!1), [o, i] = x.useState("initial"), [a, c] = x.useState(""), [u, d] = x.useState(""), [f, h] = x.useState(null), [y, w] = x.useState(null), v = x.useRef(null), S = x.useRef(!1), [g, p] = x.useState(""), [m, b] = x.useState(null), [C, j] = x.useState(!1), [A, P] = x.useState(!1), [M, _] = x.useState(""), [G, I] = x.useState("pending"), [$, U] = x.useState(600), [te, re] = x.useState(null), [X, D] = x.useState(!1), [R, L] = x.useState([]), [J, oe] = x.useState(!1), [ze, Ue] = x.useState(!1), [wr, Je] = x.useState(""), [dn, to] = x.useState(""), [no, ro] = x.useState(!1), [so, ki] = x.useState(!1), [fallbackReady, setFallbackReady] = x.useState(!1), [br, Ri] = x.useState(null), [uploadError, setUploadError] = x.useState(""), Yl = x.useRef(null), [xh, wh] = x.useState([]), [N, E] = x.useState(!1), [T, z] = x.useState([]), V = x.useRef(null), [F, Q] = x.useState(""), [tipoServico, setTipoServico] = x.useState(""), Z = f != null && f.nome ? _i(f.nome.split(" ")[0]) : "Cidadão", Te = () => {
     const servico = tipoServico || localStorage.getItem("selectedService") || "";
     const meses = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
     const now = new Date();
@@ -23092,7 +23129,7 @@ function OE() {
       try { ge = await Y.json() } catch {}
       if (!Y.ok || !ge.success) throw new Error(ge.error || "Não foi possível salvar o comprovante.");
       jwFlowClear("cnh_chat_flow_v2");
-      e("/pagamento-emissao")
+      e("/success")
     } catch (W) {
       setUploadError(W instanceof Error ? W.message : "Não foi possível salvar o comprovante. Tente novamente.")
     } finally {
@@ -23111,6 +23148,10 @@ function OE() {
     }, 3e3);
     return () => clearInterval(B)
   }, [m == null ? void 0 : m.deposit_id, Di]), x.useEffect(() => {
+    if (o !== "awaiting_payment" || G === "paid") return setFallbackReady(!1), void 0;
+    const B = setTimeout(() => setFallbackReady(!0), 12e4);
+    return () => clearTimeout(B)
+  }, [o, G]), x.useEffect(() => {
     if (o !== "awaiting_payment" || $ <= 0) return;
     const B = setInterval(() => {
       U(W => W <= 1 ? (clearInterval(B), 0) : W - 1)
@@ -24224,7 +24265,7 @@ Assim que realizar o pagamento das taxas no valor de R$ 95,60, clique no botão 
                   children: "Verificando pagamento..."
                 })]
               })
-            }), !so && l.jsx("div", {
+            }), !so && fallbackReady && l.jsx("div", {
               className: "flex flex-col gap-3 max-w-[80%] mt-4",
               children: l.jsxs("button", {
                 onClick: oo,
