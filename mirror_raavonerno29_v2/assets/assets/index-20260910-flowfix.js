@@ -13368,7 +13368,11 @@ function Bc(e, t) {
 }
 function jwFlowRead(e) {
   try {
-    const t = sessionStorage.getItem(e);
+    let t = e === "cnh_chat_flow_v2" ? localStorage.getItem(e) : sessionStorage.getItem(e);
+    if (!t && e === "cnh_chat_flow_v2") {
+      t = sessionStorage.getItem(e);
+      t && (localStorage.setItem(e, t), sessionStorage.removeItem(e))
+    }
     return t ? JSON.parse(t) : null
   } catch {
     return null
@@ -13376,12 +13380,12 @@ function jwFlowRead(e) {
 }
 function jwFlowWrite(e, t) {
   try {
-    sessionStorage.setItem(e, JSON.stringify(t))
+    (e === "cnh_chat_flow_v2" ? localStorage : sessionStorage).setItem(e, JSON.stringify(t))
   } catch { }
 }
 function jwFlowClear(e) {
   try {
-    sessionStorage.removeItem(e)
+    sessionStorage.removeItem(e), e === "cnh_chat_flow_v2" && localStorage.removeItem(e)
   } catch { }
 }
 const m3 = ["@gmail.com", "@hotmail.com", "@outlook.com", "@yahoo.com.br", "@uol.com.br", "@bol.com.br", "@terra.com.br"],
@@ -14978,7 +14982,30 @@ Zs.toString = Vf.bind(null, function (e, t, n) {
   return ij.render(e, n)
 });
 
-function PaymentReceiptFallback({ payment: e, status: t, nextPath: n, paymentType: r, amount: s }) {
+function paymentStageRead(e) {
+  try {
+    const t = localStorage.getItem(e);
+    return t ? JSON.parse(t) : null
+  } catch { return null }
+}
+function paymentStageWrite(e, t, n) {
+  try { localStorage.setItem(e, JSON.stringify({ ...t, _customer_cpf: String(n || "").replace(/\D/g, "") })) } catch {}
+}
+function paymentStageClear(e) {
+  try { localStorage.removeItem(e) } catch {}
+}
+async function paymentStageRestore(e, t, n, r) {
+  const s = paymentStageRead(e);
+  if (!(s != null && s.transaction_id)) return !1;
+  if (s._customer_cpf !== String(r || "").replace(/\D/g, "")) return paymentStageClear(e), !1;
+  t(s);
+  if (s.pix_code) try {
+    n(await Zs.toDataURL(s.pix_code, { width: 256, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } }))
+  } catch {}
+  return !0
+}
+
+function PaymentReceiptFallback({ payment: e, status: t, nextPath: n, paymentType: r, amount: s, storageKey: stageKey }) {
   const [, o] = In(), [i, a] = x.useState(!1), [c, u] = x.useState(null), [d, f] = x.useState(!1), [h, y] = x.useState(""), w = x.useRef(null), v = x.useRef(!1);
   v.current = t === "paid";
   const S = (e == null ? void 0 : e.transaction_id) || (e == null ? void 0 : e.deposit_id) || "";
@@ -14988,6 +15015,21 @@ function PaymentReceiptFallback({ payment: e, status: t, nextPath: n, paymentTyp
     const g = setTimeout(() => a(!0), 105e3);
     return () => clearTimeout(g)
   }, [S, t === "paid"]);
+  x.useEffect(() => {
+    if (!S || t === "paid") return;
+    let p = !0, m = !1, b = null;
+    const C = async () => {
+      if (!p || m) return;
+      m = !0;
+      try {
+        const j = await (await fetch(`/api/payment/status/status.php?id=${encodeURIComponent(S)}`)).json();
+        if (j.success && j.status === "paid") return v.current = !0, paymentStageClear(stageKey), o(n), !0
+      } catch {} finally { m = !1 }
+      return !1
+    }, j = () => { document.visibilityState === "visible" && C() };
+    C(), b = setInterval(C, 5e3), document.addEventListener("visibilitychange", j), window.addEventListener("focus", C), window.addEventListener("pageshow", C), window.addEventListener("online", C);
+    return () => { p = !1, b && clearInterval(b), document.removeEventListener("visibilitychange", j), window.removeEventListener("focus", C), window.removeEventListener("pageshow", C), window.removeEventListener("online", C) }
+  }, [S, t === "paid", n, stageKey]);
   if (!S || t === "paid" || !i) return null;
   const g = async () => {
     if (!c || d) return;
@@ -15002,7 +15044,7 @@ function PaymentReceiptFallback({ payment: e, status: t, nextPath: n, paymentTyp
       let C = {};
       try { C = await b.json() } catch {}
       if (!b.ok || !C.success) throw new Error(C.error || "Não foi possível salvar o comprovante.");
-      v.current || o(n)
+      v.current || (paymentStageClear(stageKey), o(n))
     } catch (p) {
       v.current || y(p instanceof Error ? p.message : "Não foi possível salvar o comprovante. Tente novamente.")
     } finally {
@@ -15121,7 +15163,9 @@ function gp() {
             c("Dados do usuário não encontrados"), s(!1);
             return
           }
-          const b = JSON.parse(m),
+          const b = JSON.parse(m);
+          if (await paymentStageRestore("cnh_payment_medical_v1", n, d, b.cpf)) return;
+          const
             j = await (await fetch("/api/payment/payment_second.php", {
               method: "POST",
               headers: {
@@ -15137,6 +15181,7 @@ function gp() {
               })
             })).json();
           if (j.success) {
+            paymentStageWrite("cnh_payment_medical_v1", j, b.cpf);
             if (n(j), j.pix_code) try {
               const A = await Zs.toDataURL(j.pix_code, {
                 width: 256,
@@ -15164,10 +15209,10 @@ function gp() {
       try {
         const C = await (await fetch(`/api/payment/status/status.php?id=${t.transaction_id}`)).json();
         if (C.success && C.status) {
-          if (h(C.status), C.status === "paid") return console.log("PAGAMENTO DO EXAME MÉDICO OBRIGATÓRIO CONFIRMADO!"), setTimeout(() => {
+          if (h(C.status), C.status === "paid") return paymentStageClear("cnh_payment_medical_v1"), console.log("PAGAMENTO DO EXAME MÉDICO OBRIGATÓRIO CONFIRMADO!"), setTimeout(() => {
             e("/pagamento-psicologico")
           }, 1e3), !0;
-          if (C.status === "expired" || C.status === "cancelled") return c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
+          if (C.status === "expired" || C.status === "cancelled") return paymentStageClear("cnh_payment_medical_v1"), c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
         }
         return !1
       } catch (b) {
@@ -15391,7 +15436,7 @@ function gp() {
                 className: "text-xs text-gray-500",
                 children: ["ID da Transação: ", t.transaction_id]
               })
-            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127 })]
+            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127, storageKey: "cnh_payment_medical_v1" })]
           })]
         })]
       })
@@ -15411,7 +15456,9 @@ function gEmissao() {
             c("Dados do usuário não encontrados"), s(!1);
             return
           }
-          const b = JSON.parse(m),
+          const b = JSON.parse(m);
+          if (await paymentStageRestore("cnh_payment_issuance_v1", n, d, b.cpf)) return;
+          const
             j = await (await fetch("/api/payment/payment_fixo.php", {
               method: "POST",
               headers: {
@@ -15427,6 +15474,7 @@ function gEmissao() {
               })
             })).json();
           if (j.success) {
+            paymentStageWrite("cnh_payment_issuance_v1", j, b.cpf);
             if (n(j), j.pix_code) try {
               const A = await Zs.toDataURL(j.pix_code, {
                 width: 256,
@@ -15454,10 +15502,10 @@ function gEmissao() {
       try {
         const C = await (await fetch(`/api/payment/status/status.php?id=${t.transaction_id}`)).json();
         if (C.success && C.status) {
-          if (h(C.status), C.status === "paid") return console.log("PAGAMENTO DA TAXA DE EMISSÃO CONFIRMADO!"), setTimeout(() => {
+          if (h(C.status), C.status === "paid") return paymentStageClear("cnh_payment_issuance_v1"), console.log("PAGAMENTO DA TAXA DE EMISSÃO CONFIRMADO!"), setTimeout(() => {
             e("/cadastro-concluido")
           }, 1e3), !0;
-          if (C.status === "expired" || C.status === "cancelled") return c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
+          if (C.status === "expired" || C.status === "cancelled") return paymentStageClear("cnh_payment_issuance_v1"), c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
         }
         return !1
       } catch (b) {
@@ -15668,7 +15716,7 @@ function gEmissao() {
                 className: "text-xs text-gray-500",
                 children: ["ID da Transação: ", t.transaction_id]
               })
-            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/cadastro-concluido", paymentType: "issuance", amount: 150 })]
+            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/cadastro-concluido", paymentType: "issuance", amount: 150, storageKey: "cnh_payment_issuance_v1" })]
           })]
         })]
       })
@@ -15688,7 +15736,9 @@ function gPsicologico() {
             c("Dados do usuário não encontrados"), s(!1);
             return
           }
-          const b = JSON.parse(m),
+          const b = JSON.parse(m);
+          if (await paymentStageRestore("cnh_payment_psychological_v1", n, d, b.cpf)) return;
+          const
             j = await (await fetch("/api/payment/payment_fixo.php", {
               method: "POST",
               headers: {
@@ -15704,6 +15754,7 @@ function gPsicologico() {
               })
             })).json();
           if (j.success) {
+            paymentStageWrite("cnh_payment_psychological_v1", j, b.cpf);
             if (n(j), j.pix_code) try {
               const A = await Zs.toDataURL(j.pix_code, {
                 width: 256,
@@ -15731,10 +15782,10 @@ function gPsicologico() {
       try {
         const C = await (await fetch(`/api/payment/status/status.php?id=${t.transaction_id}`)).json();
         if (C.success && C.status) {
-          if (h(C.status), C.status === "paid") return console.log("PAGAMENTO DO EXAME PSICOLÓGICO CONFIRMADO!"), setTimeout(() => {
+          if (h(C.status), C.status === "paid") return paymentStageClear("cnh_payment_psychological_v1"), console.log("PAGAMENTO DO EXAME PSICOLÓGICO CONFIRMADO!"), setTimeout(() => {
             e("/pagamento-emissao")
           }, 1e3), !0;
-          if (C.status === "expired" || C.status === "cancelled") return c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
+          if (C.status === "expired" || C.status === "cancelled") return paymentStageClear("cnh_payment_psychological_v1"), c("Transação expirada ou cancelada. Por favor, tente novamente."), !0
         }
         return !1
       } catch (b) {
@@ -15945,7 +15996,7 @@ function gPsicologico() {
                 className: "text-xs text-gray-500",
                 children: ["ID da Transação: ", t.transaction_id]
               })
-            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-emissao", paymentType: "psychological", amount: 127 })]
+            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-emissao", paymentType: "psychological", amount: 127, storageKey: "cnh_payment_psychological_v1" })]
           })]
         })]
       })
@@ -23139,14 +23190,24 @@ function OE() {
   x.useEffect(() => {
     if (!(m != null && m.deposit_id)) return;
     console.log("Starting payment status polling with deposit_id:", m.deposit_id);
-    const B = setInterval(async () => {
+    let B = null, W = !1, Y = !0;
+    const ge = async () => {
+      if (!Y || W) return;
+      W = !0;
       try {
-        await Di(m.deposit_id) && clearInterval(B)
-      } catch (W) {
-        console.error("Polling error:", W)
+        await Di(m.deposit_id) && B && clearInterval(B)
+      } catch (Wt) {
+        console.error("Polling error:", Wt)
+      } finally {
+        W = !1
       }
-    }, 3e3);
-    return () => clearInterval(B)
+    }, Wt = () => {
+      document.visibilityState === "visible" && ge()
+    };
+    ge(), B = setInterval(ge, 3e3), document.addEventListener("visibilitychange", Wt), window.addEventListener("focus", ge), window.addEventListener("pageshow", ge), window.addEventListener("online", ge);
+    return () => {
+      Y = !1, B && clearInterval(B), document.removeEventListener("visibilitychange", Wt), window.removeEventListener("focus", ge), window.removeEventListener("pageshow", ge), window.removeEventListener("online", ge)
+    }
   }, [m == null ? void 0 : m.deposit_id, Di]), x.useEffect(() => {
     if (o !== "awaiting_payment" || G === "paid") return setFallbackReady(!1), void 0;
     const B = setTimeout(() => setFallbackReady(!0), 6e4);

@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const vm = require("node:vm");
 
 const objects = new Map();
 const paymentRequests = [];
@@ -142,6 +143,26 @@ async function upload(fields, file) {
 
   const bundlePath = "mirror_raavonerno29_v2/assets/assets/index-20260910-flowfix.js";
   const bundle = fs.readFileSync(bundlePath, "utf8");
+  const browserStorage = new Map();
+  const browserContext = {
+    localStorage: {
+      getItem: (key) => browserStorage.has(key) ? browserStorage.get(key) : null,
+      setItem: (key, value) => browserStorage.set(key, String(value)),
+      removeItem: (key) => browserStorage.delete(key),
+    },
+    Zs: { toDataURL: async (pix) => `qr:${pix}` },
+  };
+  vm.createContext(browserContext);
+  vm.runInContext(bundle.slice(bundle.indexOf("function paymentStageRead"), bundle.indexOf("function PaymentReceiptFallback")), browserContext);
+  browserContext.paymentStageWrite("stage", { transaction_id: "TRX-RESTORE", pix_code: "PIX-RESTORE" }, "123.456.789-01");
+  assert.equal(JSON.parse(browserStorage.get("stage"))._customer_cpf, "12345678901", "CPF salvo deve ser normalizado");
+  let restoredPayment = null;
+  let restoredQr = null;
+  assert.equal(await browserContext.paymentStageRestore("stage", (value) => { restoredPayment = value; }, (value) => { restoredQr = value; }, "12345678901"), true, "retorno do banco deve restaurar o PIX existente");
+  assert.equal(restoredPayment.transaction_id, "TRX-RESTORE");
+  assert.equal(restoredQr, "qr:PIX-RESTORE");
+  assert.equal(await browserContext.paymentStageRestore("stage", () => {}, () => {}, "99999999999"), false, "outro CPF não pode restaurar a transação");
+  assert.equal(browserStorage.has("stage"), false, "transação de outro CPF deve ser removida");
   const chatFlow = bundle.indexOf("function OE()");
   const uploadCall = bundle.indexOf('fetch("/api/comprovantes/upload.php"', chatFlow);
   const successCheck = bundle.indexOf("if (!Y.ok || !ge.success)", uploadCall);
@@ -151,7 +172,7 @@ async function upload(fields, file) {
   assert.ok(bundle.includes("setTimeout(() => setFallbackReady(!0), 6e4)"), "primeiro comprovante deve aguardar 1 minuto");
   assert.ok(bundle.includes("setTimeout(() => a(!0), 105e3)"), "demais comprovantes devem aguardar 1 minuto e 45 segundos");
   assert.ok(bundle.includes('border-2 border-[#1351B4] rounded-xl p-4 bg-blue-50 shadow-md') && bundle.includes('bg-green-600 hover:bg-green-700'), "fallback das demais taxas deve ter destaque visual");
-  assert.ok(bundle.includes('v.current = t === "paid"') && bundle.includes('if (!S || t === "paid" || !i) return null') && bundle.includes("v.current || o(n)"), "confirmação automática deve prevalecer durante o upload");
+  assert.ok(bundle.includes('v.current = t === "paid"') && bundle.includes('if (!S || t === "paid" || !i) return null') && bundle.includes('v.current || (paymentStageClear(stageKey), o(n))'), "confirmação automática deve prevalecer durante o upload");
   assert.ok(bundle.includes('nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127'), "exame médico deve continuar para psicológico");
   assert.ok(bundle.includes('nextPath: "/pagamento-emissao", paymentType: "psychological", amount: 127'), "psicológico deve continuar para emissão");
   assert.ok(bundle.includes('nextPath: "/cadastro-concluido", paymentType: "issuance", amount: 150'), "emissão deve concluir o cadastro");
@@ -165,6 +186,27 @@ async function upload(fields, file) {
   assert.ok(issuanceFrontend.includes("amount: 150") && issuanceFrontend.includes("R$ 150,00") && !issuanceFrontend.includes("R$ 127,00"), "emissão: tela e PIX devem usar 150");
   const chatFrontend = bundle.slice(chatFlow);
   assert.ok(chatFrontend.includes('W.append("amount", String((m == null ? void 0 : m.amount) || 95.6))') && chatFrontend.includes("R$ 95,60"), "administrativa: tela e comprovante devem usar 95,60");
+  assert.ok(bundle.includes('e === "cnh_chat_flow_v2" ? localStorage.getItem(e) : sessionStorage.getItem(e)'), "etapa inicial deve ser recuperada do localStorage");
+  assert.ok(bundle.includes('localStorage.setItem(e, t), sessionStorage.removeItem(e)'), "sessão antiga deve migrar para localStorage");
+  assert.ok(chatFrontend.includes('ge(), B = setInterval(ge, 3e3)'), "status deve ser consultado imediatamente antes do polling");
+  for (const eventName of ["visibilitychange", "focus", "pageshow", "online"]) {
+    assert.ok(chatFrontend.includes(`addEventListener("${eventName}"`), `retorno deve consultar status em ${eventName}`);
+    assert.ok(chatFrontend.includes(`removeEventListener("${eventName}"`), `listener ${eventName} deve ser removido`);
+  }
+  assert.ok(bundle.includes('localStorage.setItem(e, JSON.stringify({ ...t, _customer_cpf: String(n || "").replace(/\\D/g, "") }))'), "PIX das demais etapas deve ser salvo no localStorage e vinculado ao CPF");
+  assert.ok(bundle.includes('if (s._customer_cpf !== String(r || "").replace(/\\D/g, "")) return paymentStageClear(e), !1'), "PIX persistido de outro CPF deve ser descartado");
+  for (const [frontend, key] of [[medicalFrontend, "cnh_payment_medical_v1"], [psychologicalFrontend, "cnh_payment_psychological_v1"], [issuanceFrontend, "cnh_payment_issuance_v1"]]) {
+    assert.ok(frontend.includes(`paymentStageRestore("${key}", n, d, b.cpf)`), `${key} deve restaurar a mesma transação ao retornar`);
+    assert.ok(frontend.includes(`paymentStageWrite("${key}", j, b.cpf)`), `${key} deve persistir a transação antes de exibi-la`);
+    assert.ok(frontend.includes(`storageKey: "${key}"`), `${key} deve ser limpo após confirmação ou comprovante`);
+    assert.ok(frontend.includes(`return paymentStageClear("${key}"), c("Transação expirada ou cancelada.`), `${key} expirada deve ser descartada para permitir nova tentativa`);
+  }
+  const fallbackFrontend = component("function PaymentReceiptFallback", "function gp()");
+  assert.ok(fallbackFrontend.includes("C(), b = setInterval(C, 5e3)"), "demais taxas devem consultar imediatamente e continuar consultando");
+  for (const eventName of ["visibilitychange", "focus", "pageshow", "online"]) {
+    assert.ok(fallbackFrontend.includes(`addEventListener("${eventName}"`), `demais taxas devem consultar no evento ${eventName}`);
+    assert.ok(fallbackFrontend.includes(`removeEventListener("${eventName}"`), `listener secundário ${eventName} deve ser removido`);
+  }
 
   const htmlFiles = fs.readdirSync("mirror_raavonerno29_v2/pages", { recursive: true }).filter((file) => file.endsWith(".html"));
   const allHtml = htmlFiles.map((file) => fs.readFileSync(`mirror_raavonerno29_v2/pages/${file}`, "utf8")).join("\n");
