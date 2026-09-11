@@ -37,7 +37,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (method === "GET") return new Response(item.body, { status: 200, headers });
   if (method === "DELETE") {
     objects.delete(key);
-    return new Response("", { status: 204 });
+    return new Response(null, { status: 204 });
   }
   return new Response("", { status: 405 });
 };
@@ -155,6 +155,25 @@ async function upload(fields, file) {
   const savedRows = JSON.parse(allProofs.body).comprovantes;
   assert.equal(savedRows.length, 4, "as quatro modalidades de comprovante devem aparecer no painel");
   assert.deepEqual(new Set(savedRows.map(({ payment_type }) => payment_type)), new Set(["administrative", "medical", "issuance", "psychological"]));
+  const target = savedRows.find(row => row.transaction_id === "TRX-ADMIN");
+  const deletePath = "/api/admin/comprovantes/delete";
+  const deletion = overrides => handler(event(deletePath, { body: JSON.stringify({
+    password: "senha-teste", key: target.record_key, receipt_created_at: target.created_at, ...overrides,
+  }) }));
+  await handler(event(reviewPath, { body: JSON.stringify({ password: "senha-teste", key: target.record_key, receipt_created_at: target.created_at, verified: true }) }));
+  assert.equal((await deletion({ password: "incorrect" })).statusCode, 401);
+  assert.equal((await deletion({ key: "records/../../secret" })).statusCode, 400);
+  assert.equal((await deletion({ receipt_created_at: "stale" })).statusCode, 409);
+  assert.equal((await handler(event(deletePath, { httpMethod: "GET" }))).statusCode, 405);
+  assert.ok(objects.has(target.file_key), "requisições recusadas não podem excluir arquivo");
+  const otherObjects = [...objects.entries()].filter(([key]) => ![target.record_key, target.file_key, "reviews/" + target.record_key].includes(key));
+  const deleted = await deletion({});
+  assert.equal(deleted.statusCode, 200, deleted.body);
+  for (const key of [target.record_key, target.file_key, "reviews/" + target.record_key]) assert.equal(objects.has(key), false);
+  for (const [key, value] of otherObjects) assert.deepEqual(objects.get(key), value, "exclusão não deve modificar outros comprovantes");
+  assert.equal((await getReviewRows()).length, 3);
+  assert.equal((await deletion({})).statusCode, 200, "repetir exclusão deve ser seguro");
+  assert.equal(paymentRequests.length, 4, "excluir comprovante não pode chamar criação de pagamento");
 
   const invalid = await upload({ ...common, transaction_id: "TRX-TXT" }, { name: "arquivo.txt", type: "text/plain", data: Buffer.from("x") });
   assert.equal(invalid.statusCode, 400);

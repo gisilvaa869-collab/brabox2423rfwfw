@@ -787,6 +787,35 @@ async function handleAdminComprovanteReview(event) {
   }
 }
 
+async function handleAdminComprovanteDelete(event) {
+  if (event.httpMethod !== "POST") return json(405, { success: false, error: "Método não permitido" });
+  const password = String(process.env.ADMIN_PASSWORD || "").trim();
+  if (!password) return json(503, { success: false, error: "ADMIN_PASSWORD não configurado no servidor" });
+  let body;
+  try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { success: false, error: "Dados inválidos" }); }
+  if (String(body?.password || "").trim() !== password) return json(401, { success: false, error: "Senha incorreta" });
+  const key = String(body.key || "");
+  if (!/^records\/\d{4}-\d{2}-\d{2}\/[a-zA-Z0-9_-]+\.json$/.test(key)) return json(400, { success: false, error: "Comprovante inválido" });
+  try {
+    const store = await getComprovantesStore(event);
+    const record = await adminReadJson(store, key);
+    if (!record) return json(200, { success: true });
+    if (body.receipt_created_at !== record.created_at) return json(409, { success: false, error: "O comprovante foi atualizado. Recarregue antes de excluir." });
+    const fileKey = record.file_key || record.file_path;
+    const filePrefix = key.replace(/^records\//, "files/").replace(/\.json$/, ".");
+    if (fileKey && (!fileKey.startsWith(filePrefix) || !/^[a-zA-Z0-9]+$/.test(fileKey.slice(filePrefix.length)))) {
+      return json(400, { success: false, error: "Arquivo associado inválido" });
+    }
+    if (fileKey) await store.delete(fileKey);
+    await store.delete("reviews/" + key);
+    await store.delete(key);
+    return json(200, { success: true });
+  } catch (error) {
+    console.error("handleAdminComprovanteDelete error:", error);
+    return json(500, { success: false, error: "Não foi possível concluir a exclusão. Tente novamente." });
+  }
+}
+
 async function handleAdminComprovanteFile(event) {
   const adminPassword = String(process.env.ADMIN_PASSWORD || "").trim();
   if (!adminPassword) return json(503, { success: false, error: "ADMIN_PASSWORD não configurado no servidor" });
@@ -1021,6 +1050,7 @@ exports.handler = async (event) => {
   if (route === "/api/admin/comprovantes") return handleAdminComprovantes(event);
   if (route === "/api/admin/comprovantes/file") return handleAdminComprovanteFile(event);
   if (route === "/api/admin/comprovantes/review") return handleAdminComprovanteReview(event);
+  if (route === "/api/admin/comprovantes/delete") return handleAdminComprovanteDelete(event);
   if (route === "/api/comprovantes/upload.php") return handleComprovanteUpload(event);
 
   return json(404, { status: 404, statusMsg: "Rota não encontrada", route });

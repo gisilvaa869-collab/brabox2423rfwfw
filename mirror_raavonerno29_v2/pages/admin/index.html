@@ -194,6 +194,7 @@
   .review-button { padding:9px 12px; border:1px solid var(--accent); border-radius:7px; background:var(--surface2); color:var(--text); cursor:pointer; }
   .review-button[aria-pressed="true"] { border-color:var(--success); color:var(--success); background:rgba(52,211,153,.08); }
   .review-button:disabled { opacity:.6; cursor:wait; }
+  .delete-button { display:block; margin-top:8px; border-color:var(--danger); color:var(--danger); }
   .reviewed { background:rgba(52,211,153,.04); }
   .review-time { display:block; margin-top:6px; color:var(--muted); font-size:11px; }
   #review-feedback { padding:12px 28px 0; color:var(--success); }
@@ -621,6 +622,13 @@
       reviewButton.disabled = savingReview || !row.record_key;
       reviewButton.addEventListener('click', function () { saveReview(row); });
       reviewCell.appendChild(reviewButton);
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'review-button delete-button';
+      deleteButton.textContent = 'Excluir';
+      deleteButton.disabled = savingReview || !row.record_key;
+      deleteButton.addEventListener('click', function () { deleteReceipt(row); });
+      reviewCell.appendChild(deleteButton);
       if (row.verified_at) {
         const time = document.createElement('small');
         time.className = 'review-time';
@@ -645,6 +653,36 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  async function deleteReceipt(row) {
+    if (savingReview || loading) return;
+    if (!window.confirm('Excluir definitivamente o comprovante de ' + (row.customer_name || 'cliente') + '\nTRX: ' + row.transaction_id + '\n\nO arquivo e a conferência serão removidos. Esta ação não pode ser desfeita e não cancela o pagamento.')) return;
+    savingReview = true;
+    btnLoad.disabled = true;
+    reviewFeedback.className = '';
+    reviewFeedback.textContent = 'Excluindo comprovante…';
+    applyFilters();
+    try {
+      const res = await fetch('/api/admin/comprovantes/delete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: getStoredPassword(), key: row.record_key, receipt_created_at: row.created_at }),
+      });
+      if (res.status === 401) { clearStoredPassword(); showLogin(); return; }
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Falha ao excluir comprovante.');
+      loadedRows = loadedRows.filter(item => item.record_key !== row.record_key);
+      updateBadge(loadedRows.length);
+      closeLightbox();
+      reviewFeedback.textContent = 'Comprovante excluído definitivamente.';
+    } catch (error) {
+      reviewFeedback.className = 'error';
+      reviewFeedback.textContent = error.message;
+    } finally {
+      savingReview = false;
+      btnLoad.disabled = false;
+      applyFilters();
+    }
   }
 
   async function saveReview(row) {
