@@ -187,6 +187,17 @@
   }
 
   .badge b { color: var(--success); }
+  .filters { display:flex; gap:12px; flex-wrap:wrap; padding:20px 28px 0; align-items:center; }
+  .filters input, .filters select { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; font:inherit; }
+  .filters input { flex:1; min-width:220px; }
+  :focus-visible { outline:2px solid var(--accent-hover); outline-offset:3px; }
+  .review-button { padding:9px 12px; border:1px solid var(--accent); border-radius:7px; background:var(--surface2); color:var(--text); cursor:pointer; }
+  .review-button[aria-pressed="true"] { border-color:var(--success); color:var(--success); background:rgba(52,211,153,.08); }
+  .review-button:disabled { opacity:.6; cursor:wait; }
+  .reviewed { background:rgba(52,211,153,.04); }
+  .review-time { display:block; margin-top:6px; color:var(--muted); font-size:11px; }
+  #review-feedback { padding:12px 28px 0; color:var(--success); }
+  #review-feedback.error { color:var(--danger); }
 
   /* ── TABLE AREA ── */
   .table-wrap {
@@ -333,6 +344,12 @@
     <div class="badge" id="total-badge">Total: <b>0</b></div>
     <button class="btn-logout" id="btn-logout">Sair</button>
   </div>
+  <div class="filters">
+    <input id="search-input" type="search" aria-label="Pesquisar comprovantes da data carregada" placeholder="Pesquisar por nome, CPF, e-mail ou TRX"/>
+    <select id="review-filter" aria-label="Filtrar verificação"><option value="all">Todos</option><option value="pending">Não verificados</option><option value="verified">Verificados</option></select>
+    <span id="search-summary" class="badge" aria-live="polite"></span>
+  </div>
+  <div id="review-feedback" role="status" aria-live="polite"></div>
   <div class="table-wrap">
     <div id="status-msg">Selecione uma data e clique em Carregar.</div>
     <table id="table" style="display:none">
@@ -346,6 +363,7 @@
           <th>Taxa/Valor</th>
           <th>Data/Hora</th>
           <th>Comprovante</th>
+          <th>Conferência manual</th>
         </tr>
       </thead>
       <tbody id="tbody"></tbody>
@@ -364,6 +382,7 @@
   'use strict';
 
   const SESSION_KEY = 'admin_auth_token';
+  let loadedRows = [], loadedDate = '', savingReview = false, loading = false;
 
   // ── helpers ──
   function todayStr() {
@@ -411,6 +430,10 @@
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightbox-img');
   const lightboxClose = document.getElementById('lightbox-close');
+  const searchInput = document.getElementById('search-input');
+  const reviewFilter = document.getElementById('review-filter');
+  const searchSummary = document.getElementById('search-summary');
+  const reviewFeedback = document.getElementById('review-feedback');
 
   datePicker.value = todayStr();
 
@@ -483,9 +506,11 @@
 
   // ── load data ──
   async function loadData() {
+    if (savingReview || loading) return;
     const pwd = getStoredPassword();
     const date = datePicker.value;
     if (!date) { alert('Selecione uma data.'); return; }
+    loading = true;
 
     btnLoad.disabled = true;
     btnLoad.textContent = 'Carregando…';
@@ -521,6 +546,7 @@
       statusMsg.textContent = 'Erro de rede: ' + e.message;
       updateBadge(0);
     } finally {
+      loading = false;
       btnLoad.disabled = false;
       btnLoad.textContent = 'Carregar';
     }
@@ -531,11 +557,29 @@
   }
 
   function renderRows(rows, date) {
+    loadedRows = rows;
+    loadedDate = date;
+    applyFilters();
+  }
+
+  function normalizeSearch(value) {
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  function applyFilters() {
+    const query = normalizeSearch(searchInput.value);
+    const digits = query.replace(/\D/g, '');
+    const rows = loadedRows.filter(function (row) {
+      const matches = !query || [row.customer_name, row.customer_cpf, row.customer_email, row.transaction_id].some(value => normalizeSearch(value).includes(query))
+        || (digits && /^[\d.\s-]+$/.test(query) && String(row.customer_cpf || '').replace(/\D/g, '').includes(digits));
+      return matches && (reviewFilter.value === 'all' || (reviewFilter.value === 'verified' ? row.verified === true : row.verified !== true));
+    });
+    searchSummary.textContent = rows.length + ' de ' + loadedRows.length + ' • Data: ' + loadedDate;
     tbody.innerHTML = '';
 
     if (!rows.length) {
       statusMsg.className = '';
-      statusMsg.textContent = `Nenhum comprovante encontrado em ${date}.`;
+      statusMsg.textContent = loadedRows.length ? 'Nenhum comprovante corresponde aos filtros.' : 'Nenhum comprovante encontrado em ' + loadedDate + '.';
       statusMsg.style.display = 'block';
       tableEl.style.display = 'none';
       return;
@@ -546,6 +590,7 @@
 
     rows.forEach(function (row, i) {
       const tr = document.createElement('tr');
+      if (row.verified) tr.className = 'reviewed';
 
       const fileKey = row.file_key || row.file_path || '';
       const isImg = String(row.content_type || '').startsWith('image/');
@@ -554,7 +599,7 @@
         <td>${i + 1}</td>
         <td title="${esc(row.transaction_id || '')}" style="font-family:monospace;font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis">${esc(row.transaction_id || '—')}</td>
         <td>${esc(row.customer_name || '—')}</td>
-        <td class="cpf-cell">${fmtCpf(row.customer_cpf)}</td>
+        <td class="cpf-cell">${esc(fmtCpf(row.customer_cpf))}</td>
         <td>${esc(row.customer_email || '—')}</td>
         <td>${esc(row.payment_type || '—')}<br><small>${fmtAmount(row.amount)}</small></td>
         <td class="time-cell">${fmtDateTime(row.created_at)}</td>
@@ -567,6 +612,22 @@
           }
         </td>
       `;
+      const reviewCell = document.createElement('td');
+      const reviewButton = document.createElement('button');
+      reviewButton.className = 'review-button';
+      reviewButton.type = 'button';
+      reviewButton.setAttribute('aria-pressed', String(row.verified === true));
+      reviewButton.textContent = row.verified ? '✓ Verificado · Desmarcar' : 'Marcar como verificado';
+      reviewButton.disabled = savingReview || !row.record_key;
+      reviewButton.addEventListener('click', function () { saveReview(row); });
+      reviewCell.appendChild(reviewButton);
+      if (row.verified_at) {
+        const time = document.createElement('small');
+        time.className = 'review-time';
+        time.textContent = fmtDateTime(row.verified_at);
+        reviewCell.appendChild(time);
+      }
+      tr.appendChild(reviewCell);
       tbody.appendChild(tr);
     });
 
@@ -584,6 +645,34 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  async function saveReview(row) {
+    if (savingReview || loading) return;
+    savingReview = true;
+    btnLoad.disabled = true;
+    reviewFeedback.className = '';
+    reviewFeedback.textContent = 'Salvando conferência…';
+    applyFilters();
+    try {
+      const res = await fetch('/api/admin/comprovantes/review', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: getStoredPassword(), key: row.record_key, receipt_created_at: row.created_at, verified: !row.verified }),
+      });
+      if (res.status === 401) { clearStoredPassword(); showLogin(); return; }
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Falha ao salvar a conferência.');
+      row.verified = data.verified;
+      row.verified_at = data.verified_at;
+      reviewFeedback.textContent = data.verified ? 'Comprovante marcado como verificado.' : 'Marcação removida.';
+    } catch (error) {
+      reviewFeedback.className = 'error';
+      reviewFeedback.textContent = error.message;
+    } finally {
+      savingReview = false;
+      btnLoad.disabled = false;
+      applyFilters();
+    }
   }
 
   // ── lightbox ──
@@ -641,6 +730,8 @@
 
   // ── events ──
   btnLogin.addEventListener('click', doLogin);
+  searchInput.addEventListener('input', applyFilters);
+  reviewFilter.addEventListener('change', applyFilters);
   pwdInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
   btnLoad.addEventListener('click', loadData);
   datePicker.addEventListener('keydown', function (e) { if (e.key === 'Enter') loadData(); });

@@ -116,10 +116,31 @@ async function upload(fields, file) {
   assert.equal(read.headers["Content-Type"], "image/png");
   assert.equal(read.isBase64Encoded, true);
 
+  const reviewPath = "/api/admin/comprovantes/review";
+  const reviewBody = { password: "senha-teste", key: recordEntry[0], receipt_created_at: record.created_at, verified: true };
+  const reviewRequest = (overrides = {}) => handler(event(reviewPath, { body: JSON.stringify({ ...reviewBody, ...overrides }) }));
+  assert.equal((await reviewRequest({ password: "errada" })).statusCode, 401);
+  assert.equal((await reviewRequest({ key: "records/../../secret.json" })).statusCode, 400);
+  assert.equal((await reviewRequest({ verified: "true" })).statusCode, 400);
+  assert.equal((await reviewRequest({ key: "records/2026-01-01/MISSING.json" })).statusCode, 404);
+  assert.equal((await reviewRequest({ receipt_created_at: "old" })).statusCode, 409);
+  assert.equal((await handler(event(reviewPath, { httpMethod: "GET" }))).statusCode, 405);
+  const marked = await reviewRequest();
+  assert.equal(marked.statusCode, 200, marked.body);
+  assert.equal(JSON.parse(marked.body).verified, true);
+  const getReviewRows = async () => JSON.parse((await handler(event("/api/admin/comprovantes", { body: JSON.stringify({ password: "senha-teste", date: record.date_brt }) }))).body).comprovantes;
+  assert.equal((await getReviewRows())[0].verified, true, "verificação deve persistir após nova listagem");
+  assert.ok((await getReviewRows())[0].verified_at);
+  assert.equal(objects.get(recordEntry[0]).body.toString(), recordEntry[1].body.toString(), "verificação não pode modificar o comprovante original");
+  assert.equal((await reviewRequest({ verified: false })).statusCode, 200);
+  assert.equal((await getReviewRows())[0].verified, false);
+  await reviewRequest();
+
   const retry = await upload(common, { name: "comprovante.png", type: "image/png", data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x01]) });
   assert.equal(retry.statusCode, 200, retry.body);
   const afterRetry = await handler(event("/api/admin/comprovantes", { body: JSON.stringify({ password: "senha-teste", date: record.date_brt }) }));
   assert.equal(JSON.parse(afterRetry.body).total, 1, "reenvio do mesmo TRX não deve duplicar o registro");
+  assert.equal(JSON.parse(afterRetry.body).comprovantes[0].verified, false, "novo envio deve exigir nova conferência");
 
   const proofCases = [
     [{ ...common, transaction_id: "TRX-ADMIN", payment_type: "administrative", amount: "95.6" }, { name: "admin.jpg", type: "image/jpeg", data: Buffer.from([0xff, 0xd8, 0xff]) }],
@@ -142,6 +163,27 @@ async function upload(fields, file) {
   assert.equal(oversized.statusCode, 400);
 
   const bundlePath = "mirror_raavonerno29_v2/assets/assets/index-20260910-flowfix.js";
+  const adminHtml = fs.readFileSync("mirror_raavonerno29_v2/pages/admin/index.html", "utf8");
+  const adminScript = adminHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+  new vm.Script(adminScript);
+  const filterSource = adminScript.slice(adminScript.indexOf("  function normalizeSearch"), adminScript.indexOf("    searchSummary.textContent")) + "return rows; }";
+  const searchContext = { loadedRows: [
+    { customer_name: "José Silva", customer_cpf: "12345678901", customer_email: "jose@example.com", transaction_id: "TRX-ONE", verified: true },
+    { customer_name: "Ana", customer_cpf: "98765432100", transaction_id: "TRX-TWO", verified: false },
+  ], searchInput: { value: "JOSE" }, reviewFilter: { value: "all" } };
+  vm.createContext(searchContext);
+  vm.runInContext(filterSource, searchContext);
+  assert.equal(searchContext.applyFilters()[0].transaction_id, "TRX-ONE");
+  searchContext.searchInput.value = "123.456.789-01";
+  assert.equal(searchContext.applyFilters().length, 1);
+  searchContext.searchInput.value = "trx-two";
+  assert.equal(searchContext.applyFilters()[0].customer_name, "Ana");
+  searchContext.reviewFilter.value = "verified";
+  assert.equal(searchContext.applyFilters().length, 0);
+  searchContext.searchInput.value = "";
+  assert.equal(searchContext.applyFilters().length, 1);
+  searchContext.reviewFilter.value = "pending";
+  assert.equal(searchContext.applyFilters()[0].customer_name, "Ana");
   const bundle = fs.readFileSync(bundlePath, "utf8");
   const browserStorage = new Map();
   const browserContext = {

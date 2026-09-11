@@ -717,6 +717,14 @@ async function handleTransactionStatus(event) {
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
 
+async function adminReadJson(store, key) {
+  try { return await store.get(key, { type: "json", consistency: "strong" }); }
+  catch (error) {
+    if (error.name !== "BlobsConsistencyError") throw error;
+    return store.get(key, { type: "json" });
+  }
+}
+
 async function handleAdminComprovantes(event) {
   const adminPassword = String(process.env.ADMIN_PASSWORD || "").trim();
   if (!adminPassword) return json(503, { success: false, error: "ADMIN_PASSWORD não configurado no servidor" });
@@ -738,7 +746,11 @@ async function handleAdminComprovantes(event) {
     const store = await getComprovantesStore(event);
     const listed = await store.list({ prefix: `records/${date}/` });
     const records = await Promise.all((listed.blobs || []).map(async ({ key }) => {
-      try { return await store.get(key, { type: "json" }); } catch { return null; }
+      const record = await store.get(key, { type: "json" });
+      if (!record) return null;
+      const review = await adminReadJson(store, "reviews/" + key);
+      const verified = review?.verified === true && review.receipt_created_at === record.created_at;
+      return { ...record, record_key: key, verified, verified_at: verified ? review.verified_at : null };
     }));
     const rows = records
       .filter((record) => record && record.date_brt === date)
@@ -747,6 +759,31 @@ async function handleAdminComprovantes(event) {
   } catch (e) {
     console.error("handleAdminComprovantes error:", e);
     return json(500, { success: false, error: "Não foi possível carregar os comprovantes" });
+  }
+}
+
+async function handleAdminComprovanteReview(event) {
+  if (event.httpMethod !== "POST") return json(405, { success: false, error: "Método não permitido" });
+  const password = String(process.env.ADMIN_PASSWORD || "").trim();
+  if (!password) return json(503, { success: false, error: "ADMIN_PASSWORD não configurado no servidor" });
+  let body;
+  try { body = JSON.parse(event.body || "{}"); } catch { return json(400, { success: false, error: "Dados inválidos" }); }
+  if (String(body?.password || "").trim() !== password) return json(401, { success: false, error: "Senha incorreta" });
+  const key = String(body.key || "");
+  if (!/^records\/\d{4}-\d{2}-\d{2}\/[a-zA-Z0-9_-]+\.json$/.test(key) || typeof body.verified !== "boolean") {
+    return json(400, { success: false, error: "Comprovante ou marcação inválidos" });
+  }
+  try {
+    const store = await getComprovantesStore(event);
+    const record = await adminReadJson(store, key);
+    if (!record) return json(404, { success: false, error: "Comprovante não encontrado" });
+    if (body.receipt_created_at !== record.created_at) return json(409, { success: false, error: "O comprovante foi atualizado. Recarregue e confira novamente." });
+    const review = { verified: body.verified, verified_at: body.verified ? new Date().toISOString() : null, receipt_created_at: record.created_at };
+    await store.setJSON("reviews/" + key, review);
+    return json(200, { success: true, ...review });
+  } catch (error) {
+    console.error("handleAdminComprovanteReview error:", error);
+    return json(500, { success: false, error: "Não foi possível salvar a verificação. Tente novamente." });
   }
 }
 
@@ -983,6 +1020,7 @@ exports.handler = async (event) => {
   if (route === "/api/notify-approved") return json(200, { success: true });
   if (route === "/api/admin/comprovantes") return handleAdminComprovantes(event);
   if (route === "/api/admin/comprovantes/file") return handleAdminComprovanteFile(event);
+  if (route === "/api/admin/comprovantes/review") return handleAdminComprovanteReview(event);
   if (route === "/api/comprovantes/upload.php") return handleComprovanteUpload(event);
 
   return json(404, { status: 404, statusMsg: "Rota não encontrada", route });
