@@ -15077,7 +15077,7 @@ function gp() {
       content_type: "product",
       content_id: "cnh_brasil_exame_medico",
       content_name: "Exame Médico Obrigatório - CNH do Brasil",
-      value: 127,
+      value: 117.9,
       currency: "BRL",
       email: b,
       phone: C
@@ -15094,22 +15094,22 @@ function gp() {
     }
     if (typeof window.fbq < "u") try {
       window.fbq("track", "Purchase", {
-      value: 127,
+      value: 117.9,
       currency: "BRL",
       content_name: "Exame Médico Obrigatório - CNH do Brasil",
         content_type: "product"
       }), console.log("Facebook Pixel (3270339329986286): Purchase tracked"), window.fbq("trackSingle", "1555494242118668", "Purchase", {
-      value: 127,
+      value: 117.9,
       currency: "BRL",
       content_name: "Exame Médico Obrigatório - CNH do Brasil",
         content_type: "product"
       }), console.log("Facebook Pixel (1555494242118668): Purchase tracked"), window.fbq("trackSingle", "1154359756859567", "Purchase", {
-      value: 127,
+      value: 117.9,
       currency: "BRL",
       content_name: "Exame Médico Obrigatório - CNH do Brasil",
         content_type: "product"
       }), console.log("Facebook Pixel (1154359756859567): Purchase tracked"), window.fbq("trackSingle", "2062889337802425", "Purchase", {
-      value: 127,
+      value: 117.9,
       currency: "BRL",
       content_name: "Exame Médico Obrigatório - CNH do Brasil",
         content_type: "product"
@@ -15143,7 +15143,7 @@ function gp() {
           body: JSON.stringify({
             nome: C.nome,
             cpf: C.cpf,
-            valor: 127,
+            valor: 117.9,
             email: C.email || "",
             telefone: C.phone || "",
             detran: j
@@ -15172,7 +15172,7 @@ function gp() {
                 "Content-Type": "application/json"
               },
               body: JSON.stringify({
-                amount: 127,
+                amount: 117.9,
                 customer_name: b.nome,
                 customer_email: b.email || "cliente@email.com",
                 customer_phone: b.phone || "11999999999",
@@ -15301,7 +15301,7 @@ function gp() {
                 }), " para concluir a renovação da sua CNH"]
               }), l.jsxs("li", {
                 children: ["• Valor único de ", l.jsx("strong", {
-                  children: "R$ 127,00"
+                  children: "R$ 117,90"
                 }), " pago uma única vez"]
               }), l.jsx("li", {
                 children: "• Taxa destinada à realização do exame médico obrigatório"
@@ -15328,7 +15328,7 @@ function gp() {
             className: "text-center mb-6",
             children: [l.jsx("p", {
               className: "text-3xl font-bold text-green-600",
-              children: "R$ 127,00"
+              children: "R$ 117,90"
             }), l.jsx("p", {
               className: "text-gray-600",
               children: "Taxa única do exame médico"
@@ -15427,7 +15427,7 @@ function gp() {
                 }), l.jsx("li", {
                   children: "3. Escaneie o QR Code ou cole o código PIX"
                 }), l.jsx("li", {
-                  children: "4. Confirme o pagamento de R$ 127,00"
+                  children: "4. Confirme o pagamento de R$ 117,90"
                 })]
               })]
             }), t && l.jsx("div", {
@@ -15436,7 +15436,7 @@ function gp() {
                 className: "text-xs text-gray-500",
                 children: ["ID da Transação: ", t.transaction_id]
               })
-            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127, storageKey: "cnh_payment_medical_v1" })]
+            }), l.jsx(PaymentReceiptFallback, { payment: t, status: f, nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 117.9, storageKey: "cnh_payment_medical_v1" })]
           })]
         })]
       })

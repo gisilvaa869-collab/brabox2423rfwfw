@@ -14,7 +14,7 @@ const DEFAULT_PIX_EXPIRES_IN_DAYS = 1;
 const DEFAULT_PIX_ITEM_TITLE = "pagamento pix";
 const PIX_PRICE_REAIS = Object.freeze({
   administrative: 95.6,
-  medical: 127,
+  medical: 117.9,
   issuance: 150,
   psychological: 127,
 });

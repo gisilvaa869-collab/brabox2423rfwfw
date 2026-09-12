@@ -45,7 +45,7 @@ PIX_EXPIRES_IN_DAYS = int(os.environ.get('PIX_EXPIRES_IN_DAYS', '1') or '1')
 PIX_ITEM_TITLE = os.environ.get('PIX_ITEM_TITLE', 'pagamento pix')
 PIX_PRICE_REAIS = {
     'administrative': 95.6,
-    'medical': 127,
+    'medical': 117.9,
     'issuance': 127,
     'psychological': 150,
 }

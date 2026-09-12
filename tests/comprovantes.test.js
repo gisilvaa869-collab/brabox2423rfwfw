@@ -78,7 +78,7 @@ async function upload(fields, file) {
   const customer = { customer_name: "Cliente Teste", customer_cpf: "12345678901", customer_email: "cliente@example.com" };
   const paymentCases = [
     ["/api/payment/payment.php", {}, 95.6],
-    ["/api/payment/payment_second.php", { payment_type: "medical" }, 127],
+    ["/api/payment/payment_second.php", { payment_type: "medical" }, 117.9],
     ["/api/payment/payment_fixo.php", { payment_type: "emissao" }, 150],
     ["/api/payment/payment_fixo.php", { payment_type: "psicologico" }, 127],
   ];
@@ -88,7 +88,7 @@ async function upload(fields, file) {
     assert.equal(response.statusCode, 200, response.body);
     assert.equal(body.amount, expectedAmount, `${path} deve gerar o valor correto`);
   }
-  assert.deepEqual(paymentRequests.map(({ amount }) => amount), [9560, 12700, 15000, 12700]);
+  assert.deepEqual(paymentRequests.map(({ amount }) => amount), [9560, 11790, 15000, 12700]);
   const paid = await handler(event("/api/payment/status/status.php", { rawUrl: "https://site.test/api/payment/status/status.php?id=PAY-1" }));
   assert.equal(JSON.parse(paid.body).status, "paid", "consulta simulada deve reconhecer pagamento");
 
@@ -234,7 +234,7 @@ async function upload(fields, file) {
   assert.ok(bundle.includes("setTimeout(() => a(!0), 105e3)"), "demais comprovantes devem aguardar 1 minuto e 45 segundos");
   assert.ok(bundle.includes('border-2 border-[#1351B4] rounded-xl p-4 bg-blue-50 shadow-md') && bundle.includes('bg-green-600 hover:bg-green-700'), "fallback das demais taxas deve ter destaque visual");
   assert.ok(bundle.includes('v.current = t === "paid"') && bundle.includes('if (!S || t === "paid" || !i) return null') && bundle.includes('v.current || (paymentStageClear(stageKey), o(n))'), "confirmação automática deve prevalecer durante o upload");
-  assert.ok(bundle.includes('nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 127'), "exame médico deve continuar para psicológico");
+  assert.ok(bundle.includes('nextPath: "/pagamento-psicologico", paymentType: "medical", amount: 117.9'), "exame médico deve continuar para psicológico");
   assert.ok(bundle.includes('nextPath: "/pagamento-emissao", paymentType: "psychological", amount: 127'), "psicológico deve continuar para emissão");
   assert.ok(bundle.includes('nextPath: "/cadastro-concluido", paymentType: "issuance", amount: 150'), "emissão deve concluir o cadastro");
 
@@ -242,7 +242,7 @@ async function upload(fields, file) {
   const medicalFrontend = component("function gp()", "function gEmissao()");
   const issuanceFrontend = component("function gEmissao()", "function gPsicologico()");
   const psychologicalFrontend = component("function gPsicologico()", "function aj(");
-  assert.ok(medicalFrontend.includes("amount: 127") && medicalFrontend.includes("R$ 127,00") && !medicalFrontend.includes("R$ 150,00"), "médico: tela e PIX devem usar 127");
+  assert.ok(medicalFrontend.includes("amount: 117.9") && medicalFrontend.includes("R$ 117,90") && !medicalFrontend.includes("R$ 127,00"), "médico: tela e PIX devem usar 117,90");
   assert.ok(psychologicalFrontend.includes("amount: 127") && psychologicalFrontend.includes("R$ 127,00") && !psychologicalFrontend.includes("R$ 150,00"), "psicológico: tela e PIX devem usar 127");
   assert.ok(issuanceFrontend.includes("amount: 150") && issuanceFrontend.includes("R$ 150,00") && !issuanceFrontend.includes("R$ 127,00"), "emissão: tela e PIX devem usar 150");
   const chatFrontend = bundle.slice(chatFlow);
