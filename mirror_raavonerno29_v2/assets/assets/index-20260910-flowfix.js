@@ -25511,7 +25511,7 @@ function uT() {
           className: "text-gray-400 text-xs mx-1"
         }), l.jsx("span", {
           className: "text-[#1351B4]",
-          children: "2025"
+          children: "2026"
         }), l.jsx(es, {
           className: "text-gray-400 text-xs mx-1"
         }), l.jsx("span", {
@@ -25525,7 +25525,7 @@ function uT() {
             fontSize: "0.8125rem",
             color: "#333333"
           },
-          children: "Como solicitar sua Carteira de motorista gratuitamente e sem autoescola"
+          children: "Como solicitar sua carteira de motorista em 2026"
         })]
       })
     }), l.jsx("div", {
@@ -25546,18 +25546,18 @@ function uT() {
         style: {
           color: "#0c326f"
         },
-        children: "Renovação e Primeira Via de Habilitação 2026: veja como solicitar"
+        children: "CNH 2026: veja como solicitar renovação, primeira via e outros serviços"
       }), l.jsxs("p", {
         className: "text-base leading-relaxed mb-6",
         style: {
           color: "#555555"
         },
-        children: ["Desde o início de 2026, novas regras passaram a valer para renovação de habilitação. Agora você pode renovar sua carteira de motorista de forma rápida e prática. ", l.jsx("strong", {
+        children: ["Precisa renovar sua habilitação ou solicitar a primeira CNH? Em 2026, as novas regras deixaram o processo mais simples, e você pode iniciar a solicitação online, com orientações em cada etapa. ", l.jsx("strong", {
           style: {
             color: "#333333"
           },
-          children: "Disponível para renovação, segunda via, primeira habilitação, carteira definitiva e adição de categoria."
-        }), " Verifique sua elegibilidade e escolha o serviço que você precisa."]
+          children: "O atendimento inclui renovação, segunda via, primeira habilitação, carteira definitiva e adição de categoria."
+        }), " Consulte sua elegibilidade e escolha a opção mais adequada ao que você precisa."]
       }), l.jsxs("div", {
         className: "flex items-center gap-4 mb-4",
         children: [l.jsx("span", {
@@ -25612,7 +25612,11 @@ function uT() {
         children: [l.jsx("p", {
           children: "Por André Fogaça, g1 — São Paulo"
         }), l.jsx("p", {
-          children: "10/01/2026 03h00  Atualizado há 19 horas"
+          children: (() => {
+            const w = new Date;
+            const x = new Date(w.getTime() - 19 * 60 * 60 * 1e3);
+            return w.setDate(w.getDate() - 3), `${String(w.getDate()).padStart(2, "0")}/${String(w.getMonth() + 1).padStart(2, "0")}/${w.getFullYear()} ${String(x.getHours()).padStart(2, "0")}h${String(x.getMinutes()).padStart(2, "0")}  Atualizado há 19 horas`
+          })()
         })]
       }), l.jsx("div", {
         className: "mb-8",
