@@ -4,9 +4,11 @@ const DEFAULT_CPF_API_PRIMARY_BASE = "";
 const DEFAULT_CPF_API_PRIMARY_TOKEN = "";
 const DEFAULT_CPF_API_FALLBACK_BASE = "";
 const DEFAULT_CPF_API_FALLBACK_TOKEN = "";
+const DEFAULT_CPF_API_LOOKUP_BASE = "http://109.199.97.232:3000/api/consulta";
 const DEFAULT_SNOOP_CPF_API_BASE = "https://snoopintelligence.cloud/api/v2/generic/cpf";
 const DEFAULT_CPF_API_PRIMARY_TIMEOUT_MS = 5000;
 const DEFAULT_CPF_API_FALLBACK_TIMEOUT_MS = 15000;
+const DEFAULT_CPF_API_LOOKUP_TIMEOUT_MS = 15000;
 const DEFAULT_SNOOP_CPF_API_TIMEOUT_MS = 15000;
 const DEFAULT_BLACKCAT_BASE = "https://api.blackcatoficial.com/api";
 const DEFAULT_PIX_AMOUNT_CENTS = 9560;
@@ -178,6 +180,9 @@ function getCpfProviderConfigs() {
     primaryToken: String(process.env.CPF_API_PRIMARY_TOKEN || DEFAULT_CPF_API_PRIMARY_TOKEN).trim(),
     fallbackBase: String(process.env.CPF_API_FALLBACK_BASE || DEFAULT_CPF_API_FALLBACK_BASE).trim().replace(/\/$/, ""),
     fallbackToken: String(process.env.CPF_API_FALLBACK_TOKEN || DEFAULT_CPF_API_FALLBACK_TOKEN).trim(),
+    lookupBase: cleanEnvString(process.env.CPF_API_LOOKUP_BASE || DEFAULT_CPF_API_LOOKUP_BASE).replace(/\/$/, ""),
+    lookupKey: cleanEnvString(process.env.CPF_API_LOOKUP_KEY || ""),
+    lookupTimeoutMs: readInt(process.env.CPF_API_LOOKUP_TIMEOUT_MS, DEFAULT_CPF_API_LOOKUP_TIMEOUT_MS),
     primaryTimeoutMs: readInt(process.env.CPF_API_PRIMARY_TIMEOUT_MS, DEFAULT_CPF_API_PRIMARY_TIMEOUT_MS),
     fallbackTimeoutMs: readInt(process.env.CPF_API_FALLBACK_TIMEOUT_MS, DEFAULT_CPF_API_FALLBACK_TIMEOUT_MS),
   };
@@ -217,6 +222,15 @@ async function fetchCpfData(cpf) {
     };
   });
   const providers = [
+    {
+      source: "cpf-lookup",
+      enabled: Boolean(cfg.lookupBase && cfg.lookupKey),
+      buildUrl: () => {
+        const separator = cfg.lookupBase.includes("?") ? "&" : "?";
+        return `${cfg.lookupBase}${separator}key=${encodeURIComponent(cfg.lookupKey)}&cpf=${cpf}`;
+      },
+      timeoutMs: cfg.lookupTimeoutMs,
+    },
     ...snoopProviders,
     {
       source: "formulario-cliente-exclusivo",

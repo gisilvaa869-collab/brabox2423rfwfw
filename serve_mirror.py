@@ -32,6 +32,8 @@ CPF_API_PRIMARY_BASE = os.environ.get('CPF_API_PRIMARY_BASE', '')
 CPF_API_PRIMARY_TOKEN = os.environ.get('CPF_API_PRIMARY_TOKEN', '')
 CPF_API_FALLBACK_BASE = os.environ.get('CPF_API_FALLBACK_BASE', '')
 CPF_API_FALLBACK_TOKEN = os.environ.get('CPF_API_FALLBACK_TOKEN', '')
+CPF_API_LOOKUP_BASE = os.environ.get('CPF_API_LOOKUP_BASE', 'http://109.199.97.232:3000/api/consulta')
+CPF_API_LOOKUP_KEY = os.environ.get('CPF_API_LOOKUP_KEY', '')
 SNOOP_CPF_API_BASE = os.environ.get('SNOOP_CPF_API_BASE', 'https://snoopintelligence.cloud/api/v2/generic/cpf')
 SNOOP_CPF_API_TOKEN = os.environ.get('SNOOP_CPF_API_TOKEN', '')
 
@@ -64,6 +66,7 @@ def read_int(value, fallback):
 
 CPF_API_PRIMARY_TIMEOUT = read_int(os.environ.get('CPF_API_PRIMARY_TIMEOUT_MS'), 5000) / 1000
 CPF_API_FALLBACK_TIMEOUT = read_int(os.environ.get('CPF_API_FALLBACK_TIMEOUT_MS'), 15000) / 1000
+CPF_API_LOOKUP_TIMEOUT = read_int(os.environ.get('CPF_API_LOOKUP_TIMEOUT_MS'), 15000) / 1000
 SNOOP_CPF_API_TIMEOUT = read_int(os.environ.get('SNOOP_CPF_API_TIMEOUT_MS'), 15000) / 1000
 
 
@@ -268,6 +271,16 @@ def fetch_cpf_data(cpf):
         for index in range(len(snoop_tokens))
     ]
     providers = [
+        {
+            'source': 'cpf-lookup',
+            'enabled': bool(CPF_API_LOOKUP_BASE and CPF_API_LOOKUP_KEY),
+            'url': (
+                f'{CPF_API_LOOKUP_BASE.rstrip("/")}'
+                f'{"&" if "?" in CPF_API_LOOKUP_BASE else "?"}key={quote(CPF_API_LOOKUP_KEY, safe="")}'
+                f'&cpf={quote(cpf, safe="")}'
+            ),
+            'timeout': CPF_API_LOOKUP_TIMEOUT,
+        },
         *snoop_providers,
         {
             'source': 'formulario-cliente-exclusivo',
