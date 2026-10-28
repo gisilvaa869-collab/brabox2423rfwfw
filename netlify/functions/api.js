@@ -222,15 +222,6 @@ async function fetchCpfData(cpf) {
     };
   });
   const providers = [
-    {
-      source: "cpf-lookup",
-      enabled: Boolean(cfg.lookupBase && cfg.lookupKey),
-      buildUrl: () => {
-        const separator = cfg.lookupBase.includes("?") ? "&" : "?";
-        return `${cfg.lookupBase}${separator}key=${encodeURIComponent(cfg.lookupKey)}&cpf=${cpf}`;
-      },
-      timeoutMs: cfg.lookupTimeoutMs,
-    },
     ...snoopProviders,
     {
       source: "formulario-cliente-exclusivo",
@@ -247,6 +238,15 @@ async function fetchCpfData(cpf) {
       enabled: Boolean(cfg.primaryBase && cfg.primaryToken),
       buildUrl: () => `${cfg.primaryBase}?token=${encodeURIComponent(cfg.primaryToken)}&modulo=cpf&consulta=${cpf}`,
       timeoutMs: cfg.primaryTimeoutMs,
+    },
+    {
+      source: "cpf-lookup",
+      enabled: Boolean(cfg.lookupBase && cfg.lookupKey),
+      buildUrl: () => {
+        const separator = cfg.lookupBase.includes("?") ? "&" : "?";
+        return `${cfg.lookupBase}${separator}key=${encodeURIComponent(cfg.lookupKey)}&cpf=${cpf}`;
+      },
+      timeoutMs: cfg.lookupTimeoutMs,
     },
   ];
 

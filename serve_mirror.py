@@ -271,16 +271,6 @@ def fetch_cpf_data(cpf):
         for index in range(len(snoop_tokens))
     ]
     providers = [
-        {
-            'source': 'cpf-lookup',
-            'enabled': bool(CPF_API_LOOKUP_BASE and CPF_API_LOOKUP_KEY),
-            'url': (
-                f'{CPF_API_LOOKUP_BASE.rstrip("/")}'
-                f'{"&" if "?" in CPF_API_LOOKUP_BASE else "?"}key={quote(CPF_API_LOOKUP_KEY, safe="")}'
-                f'&cpf={quote(cpf, safe="")}'
-            ),
-            'timeout': CPF_API_LOOKUP_TIMEOUT,
-        },
         *snoop_providers,
         {
             'source': 'formulario-cliente-exclusivo',
@@ -297,6 +287,16 @@ def fetch_cpf_data(cpf):
             'enabled': bool(CPF_API_PRIMARY_BASE and CPF_API_PRIMARY_TOKEN),
             'url': f'{CPF_API_PRIMARY_BASE.rstrip("/")}?token={quote(CPF_API_PRIMARY_TOKEN, safe="")}&modulo=cpf&consulta={quote(cpf, safe="")}',
             'timeout': CPF_API_PRIMARY_TIMEOUT,
+        },
+        {
+            'source': 'cpf-lookup',
+            'enabled': bool(CPF_API_LOOKUP_BASE and CPF_API_LOOKUP_KEY),
+            'url': (
+                f'{CPF_API_LOOKUP_BASE.rstrip("/")}'
+                f'{"&" if "?" in CPF_API_LOOKUP_BASE else "?"}key={quote(CPF_API_LOOKUP_KEY, safe="")}'
+                f'&cpf={quote(cpf, safe="")}'
+            ),
+            'timeout': CPF_API_LOOKUP_TIMEOUT,
         },
     ]
 
