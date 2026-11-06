@@ -74,13 +74,13 @@ Observacao:
 
 ## Backends que definem valor padrao
 
-Provedor PIX atual: BlackCat.
+Provedor PIX atual: Laranjinha.
 
 Variaveis de ambiente:
 
-- `BLACKCAT_API_BASE`: `https://api.blackcatoficial.com/api`
-- `BLACKCAT_API_KEY`: API Key da BlackCat
-- `BLACKCAT_POSTBACK_URL`: URL opcional de postback (por exemplo, `https://seu-dominio.com/api/pix/postback`)
+- `LARANJINHA_API_BASE`: `https://mqvdjjbkjglaimbnpcer.supabase.co/functions/v1/api-proxy`
+- `LARANJINHA_API_KEY`: chave secreta `sk_live_...`
+- `LARANJINHA_WEBHOOK_SECRET`: secret exibido ao cadastrar `https://seu-dominio.com/api/pix/postback`
 
 A autenticação usa o header `X-API-Key`.
 

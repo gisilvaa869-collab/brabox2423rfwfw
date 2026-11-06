@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
@@ -6,13 +7,14 @@ const objects = new Map();
 const paymentRequests = [];
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(input);
-  if (url.hostname === "api.blackcatoficial.com") {
+  if (url.hostname === "mqvdjjbkjglaimbnpcer.supabase.co" && url.pathname.includes("/api-proxy/")) {
+    assert.equal(init.headers["X-API-Key"], "test-key", "Laranjinha deve receber a chave secreta no servidor");
     if ((init.method || "GET").toUpperCase() === "POST") {
       const request = JSON.parse(init.body || "{}");
       paymentRequests.push(request);
-      return Response.json({ data: { transactionId: `PAY-${paymentRequests.length}`, status: "pending", pix: { qrcode: "PIX-COPIA-E-COLA" } } });
+      return Response.json({ ok: true, charge: { id: `PAY-${paymentRequests.length}`, status: "pending", qr_code: "PIX-COPIA-E-COLA", qr_code_image: "data:image/png;base64,dGVzdGU=" } }, { status: 201 });
     }
-    return Response.json({ data: { transactionId: url.pathname.split("/").at(-2), status: "paid" } });
+    return Response.json({ ok: true, charge: { id: url.pathname.split("/").at(-1), status: "paid" } });
   }
   const root = "/test-site/site:comprovantes";
   const key = decodeURIComponent(url.pathname.slice(root.length)).replace(/^\//, "");
@@ -43,7 +45,7 @@ globalThis.fetch = async (input, init = {}) => {
 };
 
 process.env.ADMIN_PASSWORD = "senha-teste";
-process.env.BLACKCAT_API_KEY = "test-key";
+process.env.LARANJINHA_API_KEY = "test-key";
 const { handler } = require("../netlify/functions/api.js");
 
 const lambdaContext = {
@@ -88,9 +90,21 @@ async function upload(fields, file) {
     assert.equal(response.statusCode, 200, response.body);
     assert.equal(body.amount, expectedAmount, `${path} deve gerar o valor correto`);
   }
-  assert.deepEqual(paymentRequests.map(({ amount }) => amount), [9560, 11790, 15000, 12700]);
+  assert.deepEqual(paymentRequests.map(({ amount_cents }) => amount_cents), [9560, 11790, 15000, 12700]);
+  assert.ok(paymentRequests.every(({ payer }) => payer?.name === customer.customer_name && payer?.document === customer.customer_cpf));
   const paid = await handler(event("/api/payment/status/status.php", { rawUrl: "https://site.test/api/payment/status/status.php?id=PAY-1" }));
   assert.equal(JSON.parse(paid.body).status, "paid", "consulta simulada deve reconhecer pagamento");
+
+  process.env.LARANJINHA_WEBHOOK_SECRET = "webhook-secret-test";
+  const webhookBody = JSON.stringify({ id: "DELIVERY-1", event: "sale.paid", data: { intent_id: "PAY-1", amount_cents: 9560 } });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = crypto.createHmac("sha256", process.env.LARANJINHA_WEBHOOK_SECRET).update(`${timestamp}.${webhookBody}`).digest("hex");
+  const webhookHeaders = { "x-laranjinha-timestamp": timestamp, "x-laranjinha-signature": `t=${timestamp},v1=${signature}` };
+  const acceptedWebhook = await handler(event("/api/pix/postback", { body: webhookBody, headers: webhookHeaders }));
+  assert.equal(acceptedWebhook.statusCode, 200, "webhook assinado da Laranjinha deve ser aceito");
+  const rejectedWebhook = await handler(event("/api/pix/postback", { body: webhookBody, headers: { ...webhookHeaders, "x-laranjinha-signature": `t=${timestamp},v1=${"0".repeat(64)}` } }));
+  assert.equal(rejectedWebhook.statusCode, 401, "webhook com assinatura inválida deve ser rejeitado");
+  delete process.env.LARANJINHA_WEBHOOK_SECRET;
 
   const denied = await handler(event("/api/admin/comprovantes", { body: JSON.stringify({ password: "errada", date: "2026-09-10" }) }));
   assert.equal(denied.statusCode, 401, "painel deve rejeitar senha incorreta");

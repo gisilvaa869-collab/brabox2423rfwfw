@@ -37,19 +37,17 @@ CPF_API_LOOKUP_KEY = os.environ.get('CPF_API_LOOKUP_KEY', '')
 SNOOP_CPF_API_BASE = os.environ.get('SNOOP_CPF_API_BASE', 'https://snoopintelligence.cloud/api/v2/generic/cpf')
 SNOOP_CPF_API_TOKEN = os.environ.get('SNOOP_CPF_API_TOKEN', '')
 
-BLACKCAT_API_BASE = os.environ.get('BLACKCAT_API_BASE', 'https://api.blackcatoficial.com/api')
-BLACKCAT_API_KEY = os.environ.get('BLACKCAT_API_KEY', '')
-BLACKCAT_POSTBACK_URL = os.environ.get('BLACKCAT_POSTBACK_URL', '')
-DEFAULT_BLACKCAT_API_BASE = 'https://api.blackcatoficial.com/api'
+DEFAULT_LARANJINHA_API_BASE = 'https://mqvdjjbkjglaimbnpcer.supabase.co/functions/v1/api-proxy'
+LARANJINHA_API_BASE = os.environ.get('LARANJINHA_API_BASE', DEFAULT_LARANJINHA_API_BASE)
+LARANJINHA_API_KEY = os.environ.get('LARANJINHA_API_KEY', '')
 
 PIX_AMOUNT_CENTS = int(os.environ.get('PIX_AMOUNT_CENTS', '9560') or '9560')
-PIX_EXPIRES_IN_DAYS = int(os.environ.get('PIX_EXPIRES_IN_DAYS', '1') or '1')
 PIX_ITEM_TITLE = os.environ.get('PIX_ITEM_TITLE', 'pagamento pix')
 PIX_PRICE_REAIS = {
     'administrative': 95.6,
     'medical': 117.9,
-    'issuance': 127,
-    'psychological': 150,
+    'issuance': 150,
+    'psychological': 127,
 }
 PAID_STATUS_VALUES = {'paid', 'approved', 'succeeded', 'success', 'completed', 'confirmed', 'pago'}
 
@@ -114,8 +112,8 @@ def normalize_payment_status(value):
     return str(value or '').strip().lower()
 
 
-def normalize_blackcat_base(value):
-    return str(value or DEFAULT_BLACKCAT_API_BASE).strip().strip('"\'').rstrip('/')
+def normalize_laranjinha_base(value):
+    return str(value or DEFAULT_LARANJINHA_API_BASE).strip().strip('"\'').rstrip('/')
 
 
 def is_paid_status(value):
@@ -326,20 +324,27 @@ def fetch_cpf_data(cpf):
 
 
 def normalize_asset_pix_response(payload):
-    root = payload.get('data') if isinstance(payload, dict) and isinstance(payload.get('data'), dict) else (payload or {})
+    root = (
+        payload.get('charge')
+        if isinstance(payload, dict) and isinstance(payload.get('charge'), dict)
+        else payload.get('data')
+        if isinstance(payload, dict) and isinstance(payload.get('data'), dict)
+        else (payload or {})
+    )
     pix = root.get('pix') if isinstance(root.get('pix'), dict) else {}
     payment_data = root.get('paymentData') if isinstance(root.get('paymentData'), dict) else {}
     pix_copy = (
-        payment_data.get('copyPaste')
+        root.get('qr_code')
+        or payment_data.get('copyPaste')
         or pix.get('copyPaste')
         or pix.get('pixCopyPaste')
         or deep_find_first(root, ['pixCopyPaste', 'pixCopiaECola', 'copyPaste', 'pixCode', 'brCode', 'emv', 'qrcode'])
     )
-    pix_qr_code = pix.get('qrcode') or pix.get('qrCode') or payment_data.get('qrCode') or deep_find_first(root, ['pixQrCode', 'qrCode', 'qrcode'])
+    pix_qr_code = root.get('qr_code') or pix.get('qrcode') or pix.get('qrCode') or payment_data.get('qrCode') or deep_find_first(root, ['pixQrCode', 'qrCode', 'qrcode'])
     pix_qr_image = deep_find_first(
         root,
         ['pixQrCodeImage', 'qrCodeImage', 'qrcodeImage', 'qrCodeBase64', 'qrcodeBase64'],
-    ) or pix.get('qrcodeUrl') or pix.get('qrcode_url') or payment_data.get('qrCodeBase64')
+    ) or root.get('qr_code_image') or pix.get('qrcodeUrl') or pix.get('qrcode_url') or payment_data.get('qrCodeBase64')
 
     if not pix_qr_image and isinstance(pix_qr_code, str) and pix_qr_code:
         pix_qr_image = pix_qr_code
@@ -361,8 +366,8 @@ def normalize_asset_pix_response(payload):
     return {
         'transactionId': deep_find_first(root, ['transactionId', 'id']),
         'status': deep_find_first(root, ['status', 'paymentStatus', 'transactionStatus']),
-        'amount': deep_find_first(root, ['amount', 'value']),
-        'expiresAt': pix.get('expirationDate') or pix.get('expiration_date') or payment_data.get('expiresAt') or deep_find_first(root, ['expiresAt', 'dueDate', 'expirationDate']),
+        'amount': deep_find_first(root, ['amount_cents', 'amount', 'value']),
+        'expiresAt': root.get('expires_at') or pix.get('expirationDate') or pix.get('expiration_date') or payment_data.get('expiresAt') or deep_find_first(root, ['expiresAt', 'dueDate', 'expirationDate']),
         'paymentUrl': deep_find_first(root, ['paymentUrl', 'invoiceUrl', 'checkoutUrl', 'receiptUrl']),
         'pixCopyPaste': pix_copy,
         'pixQrCode': pix_qr_code,
@@ -370,72 +375,59 @@ def normalize_asset_pix_response(payload):
     }
 
 
-def get_blackcat_credentials():
-    api_base = normalize_blackcat_base(os.getenv('BLACKCAT_API_BASE') or BLACKCAT_API_BASE)
-    api_key = (os.getenv('BLACKCAT_API_KEY') or BLACKCAT_API_KEY).strip()
+def get_laranjinha_credentials():
+    api_base = normalize_laranjinha_base(os.getenv('LARANJINHA_API_BASE') or LARANJINHA_API_BASE)
+    api_key = (os.getenv('LARANJINHA_API_KEY') or LARANJINHA_API_KEY).strip()
     return api_base, api_key
 
 
-def create_blackcat_pix(data):
-    api_base, api_key = get_blackcat_credentials()
+def create_laranjinha_pix(data):
+    api_base, api_key = get_laranjinha_credentials()
 
     if not api_base:
-        raise ValueError('Configure BLACKCAT_API_BASE no arquivo .env')
+        raise ValueError('Configure LARANJINHA_API_BASE no arquivo .env')
     if not api_key:
-        raise ValueError('Configure BLACKCAT_API_KEY no arquivo .env')
+        raise ValueError('Configure LARANJINHA_API_KEY no arquivo .env')
 
     name = str((data or {}).get('name') or (data or {}).get('customer_name') or '').strip()
     email = str((data or {}).get('email') or (data or {}).get('customer_email') or '').strip()
-    phone = digits_only((data or {}).get('phone') or (data or {}).get('customer_phone'), 11)
     document = digits_only((data or {}).get('document') or (data or {}).get('customer_cpf'), 11)
     utm_query = str((data or {}).get('utmQuery') or '').strip()
     utm_fields = parse_utm_fields(utm_query)
 
     amount = parse_amount_cents((data or {}).get('amount'))
-    expires_in_days = read_int((data or {}).get('expiresInDays'), PIX_EXPIRES_IN_DAYS)
     item_title = str(PIX_ITEM_TITLE).strip() or 'pagamento pix'
-    postback_url = str((data or {}).get('postbackUrl') or BLACKCAT_POSTBACK_URL or '').strip()
     external_ref = str((data or {}).get('externalRef') or (data or {}).get('externalReference') or (data or {}).get('orderId') or '').strip()
     raw_metadata = (data or {}).get('metadata')
     metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
     metadata_text = '' if raw_metadata is None or isinstance(raw_metadata, dict) else str(raw_metadata).strip()
-    metadata_value = metadata_text or (json.dumps(metadata, ensure_ascii=False) if metadata else '')
+    metadata_value = {**metadata, **utm_fields}
+    if external_ref:
+        metadata_value['external_ref'] = external_ref
+    if metadata_text:
+        metadata_value['legacy_metadata'] = metadata_text
 
     if not name:
         name = f'Cliente {random.randint(1000,9999)}'
     if not email:
         email = f'cliente{random.randint(1000,9999)}@email.com'
-    if not phone:
-        phone = '11999999999'
     if not document or len(document) != 11:
         raise ValueError('CPF invalido para gerar o PIX')
     if amount <= 0:
         amount = PIX_AMOUNT_CENTS
-    if expires_in_days <= 0:
-        expires_in_days = PIX_EXPIRES_IN_DAYS
-
     body = {
-        'amount': amount,
-        'currency': 'BRL',
-        'paymentMethod': 'pix',
-        'items': [{'title': item_title, 'quantity': 1, 'unitPrice': amount, 'tangible': False}],
-        'customer': {
+        'amount_cents': amount,
+        'description': item_title,
+        'payer': {
             'name': name,
             'email': email,
-            'phone': phone,
-            'document': {'number': document, 'type': 'cpf'},
+            'document': document,
         },
-        'pix': {'expiresInDays': expires_in_days},
     }
-    if postback_url:
-        body['postbackUrl'] = postback_url
-    if external_ref:
-        body['externalRef'] = external_ref
     if metadata_value:
         body['metadata'] = metadata_value
-    body.update(utm_fields)
 
-    url = f'{api_base}/sales/create-sale'
+    url = f'{api_base}/charges'
 
     def do_request():
         try:
@@ -456,14 +448,14 @@ def create_blackcat_pix(data):
     return do_request()
 
 
-def fetch_blackcat_transaction(transaction_id):
-    api_base, api_key = get_blackcat_credentials()
+def fetch_laranjinha_transaction(transaction_id):
+    api_base, api_key = get_laranjinha_credentials()
 
     if not api_base or not api_key:
-        return {'ok': False, 'status': 400, 'payload': {'message': 'Credenciais da BlackCat incompletas'}}
+        return {'ok': False, 'status': 400, 'payload': {'message': 'Credenciais da Laranjinha incompletas'}}
 
     txid = quote(str(transaction_id or '').strip(), safe='')
-    url = f'{api_base}/sales/{txid}/status'
+    url = f'{api_base}/charges/{txid}'
 
     def do_request():
         try:
@@ -591,11 +583,11 @@ def make_handler(root: Path):
 
             if path == '/api/pix/create':
                 try:
-                    result = create_blackcat_pix(body)
+                    result = create_laranjinha_pix(body)
                     if not result.get('ok'):
                         payload = result.get('payload') if isinstance(result.get('payload'), dict) else {}
                         msg = payload.get('message') or payload.get('error') or payload.get('statusMsg') or 'Falha ao criar cobranca PIX'
-                        self._json({'status': result.get('status', 500), 'statusMsg': str(msg), 'provider': 'blackcat', 'providerResponse': result.get('payload')}, int(result.get('status', 500)))
+                        self._json({'status': result.get('status', 500), 'statusMsg': str(msg), 'provider': 'laranjinha', 'providerResponse': result.get('payload')}, int(result.get('status', 500)))
                         return
 
                     normalized = normalize_asset_pix_response(result.get('payload') or {})
@@ -607,20 +599,22 @@ def make_handler(root: Path):
                             'paid': is_paid_status(normalized.get('status')),
                             'source': 'create',
                         }
-                    self._json({'status': 200, 'statusMsg': 'PIX gerado com sucesso', 'provider': 'blackcat', 'pix': normalized, 'providerResponse': result.get('payload')}, 200)
+                    self._json({'status': 200, 'statusMsg': 'PIX gerado com sucesso', 'provider': 'laranjinha', 'pix': normalized, 'providerResponse': result.get('payload')}, 200)
                 except Exception as exc:
                     self._json({'status': 500, 'statusMsg': 'Falha ao criar PIX', 'details': str(exc)}, 500)
                 return
 
             if path == '/api/pix/postback':
-                txid = str(deep_find_first(body, ['transactionId', 'transaction_id', 'id', 'externalId'])).strip()
+                webhook_data = body.get('data') if isinstance(body.get('data'), dict) else {}
+                txid = str(webhook_data.get('intent_id') or body.get('intent_id') or deep_find_first(body, ['transactionId', 'transaction_id', 'externalId', 'id'])).strip()
                 event_name = normalize_payment_status(deep_find_first(body, ['event']))
                 status_value = deep_find_first(body, ['status', 'paymentStatus', 'transactionStatus']) or event_name
+                paid_event = event_name in {'sale.paid', 'transaction.paid'}
                 if txid:
                     PIX_STATUS_BY_TXID[txid] = {
                         'transactionId': txid,
-                        'status': 'paid' if event_name == 'transaction.paid' else (normalize_payment_status(status_value) or 'unknown'),
-                        'paid': event_name == 'transaction.paid' or is_paid_status(status_value),
+                        'status': 'paid' if paid_event else (normalize_payment_status(status_value) or 'unknown'),
+                        'paid': paid_event or is_paid_status(status_value),
                         'source': 'postback',
                         'payload': body,
                     }
@@ -636,7 +630,7 @@ def make_handler(root: Path):
                 if cached.get('paid') is True:
                     self._json({'status': 200, 'transactionId': txid, 'paymentStatus': cached.get('status') or 'paid', 'paid': True, 'source': cached.get('source') or 'cache'}, 200)
                     return
-                provider = fetch_blackcat_transaction(txid)
+                provider = fetch_laranjinha_transaction(txid)
                 if provider.get('ok'):
                     provider_payload = (provider.get('payload') or {}).get('data') or provider.get('payload') or {}
                     provider_status = deep_find_first(provider_payload, ['status', 'paymentStatus', 'transactionStatus'])
@@ -661,11 +655,11 @@ def make_handler(root: Path):
                         body['amount'] = PIX_PRICE_REAIS['psychological']
                     else:
                         body['amount'] = PIX_PRICE_REAIS['administrative']
-                    result = create_blackcat_pix(body)
+                    result = create_laranjinha_pix(body)
                     if not result.get('ok'):
                         payload = result.get('payload') if isinstance(result.get('payload'), dict) else {}
                         msg = payload.get('message') or payload.get('error') or payload.get('statusMsg') or 'Falha ao criar cobranca PIX'
-                        self._json({'success': False, 'error': str(msg), 'provider': 'blackcat', 'providerResponse': result.get('payload')}, int(result.get('status', 500)))
+                        self._json({'success': False, 'error': str(msg), 'provider': 'laranjinha', 'providerResponse': result.get('payload')}, int(result.get('status', 500)))
                         return
 
                     normalized = normalize_asset_pix_response(result.get('payload') or {})
@@ -690,7 +684,7 @@ def make_handler(root: Path):
                             'qrcode': normalized.get('pixQrCodeImage') or normalized.get('pixQrCode') or '',
                             'amount': amount,
                             'amount_cents': amount_cents,
-                            'provider': 'blackcat',
+                            'provider': 'laranjinha',
                             'raw_response': result.get('payload'),
                         },
                         200,
@@ -705,7 +699,7 @@ def make_handler(root: Path):
                     self._json({'success': False, 'error': 'Informe o id'}, 400)
                     return
                 try:
-                    provider = fetch_blackcat_transaction(txid)
+                    provider = fetch_laranjinha_transaction(txid)
                     if provider.get('ok'):
                         payload = (provider.get('payload') or {}).get('data') or provider.get('payload') or {}
                         status_value = deep_find_first(payload, ['status', 'paymentStatus', 'transactionStatus'])

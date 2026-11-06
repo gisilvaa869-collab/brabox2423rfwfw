@@ -1,4 +1,6 @@
-// Netlify Function: API router for CPF + PIX (BlackCat)
+// Netlify Function: API router for CPF + PIX (Laranjinha)
+
+const crypto = require("node:crypto");
 
 const DEFAULT_CPF_API_PRIMARY_BASE = "";
 const DEFAULT_CPF_API_PRIMARY_TOKEN = "";
@@ -10,9 +12,8 @@ const DEFAULT_CPF_API_PRIMARY_TIMEOUT_MS = 5000;
 const DEFAULT_CPF_API_FALLBACK_TIMEOUT_MS = 15000;
 const DEFAULT_CPF_API_LOOKUP_TIMEOUT_MS = 15000;
 const DEFAULT_SNOOP_CPF_API_TIMEOUT_MS = 15000;
-const DEFAULT_BLACKCAT_BASE = "https://api.blackcatoficial.com/api";
+const DEFAULT_LARANJINHA_BASE = "https://mqvdjjbkjglaimbnpcer.supabase.co/functions/v1/api-proxy";
 const DEFAULT_PIX_AMOUNT_CENTS = 9560;
-const DEFAULT_PIX_EXPIRES_IN_DAYS = 1;
 const DEFAULT_PIX_ITEM_TITLE = "pagamento pix";
 const PIX_PRICE_REAIS = Object.freeze({
   administrative: 95.6,
@@ -63,8 +64,8 @@ function cleanEnvString(value) {
   return String(value || "").trim().replace(/^['"]|['"]$/g, "");
 }
 
-function normalizeBlackCatBase(value) {
-  return cleanEnvString(value || DEFAULT_BLACKCAT_BASE).replace(/\/$/, "");
+function normalizeLaranjinhaBase(value) {
+  return cleanEnvString(value || DEFAULT_LARANJINHA_BASE).replace(/\/$/, "");
 }
 
 function parseAmountCents(raw) {
@@ -276,13 +277,13 @@ async function fetchCpfData(cpf) {
   return { ok: false, ...(lastFailure || { status: 502, payload: { error: "Falha ao consultar CPF" } }) };
 }
 
-function normalizeBlackCatPixResponse(payload) {
-  const root = payload && typeof payload === "object" ? (payload.data || payload) : {};
+function normalizeLaranjinhaPixResponse(payload) {
+  const root = payload && typeof payload === "object" ? (payload.charge || payload.data || payload) : {};
   const pix = root.pix && typeof root.pix === "object" ? root.pix : {};
   const paymentData = root.paymentData && typeof root.paymentData === "object" ? root.paymentData : {};
-  let pixQrImage = pix.qrcodeUrl || pix.qrcode_url || paymentData.qrCodeBase64 || deepFindFirst(root, ["pixQrCodeImage", "qrCodeImage", "qrcodeImage", "qrCodeBase64", "qrcodeBase64"]);
-  const pixQrCode = pix.qrcode || pix.qrCode || paymentData.qrCode || deepFindFirst(root, ["pixQrCode", "qrCode", "qrcode"]);
-  const pixCopyPaste = paymentData.copyPaste || pix.copyPaste || pix.pixCopyPaste || deepFindFirst(root, ["pixCopyPaste", "pixCopiaECola", "copyPaste", "pixCode", "brCode", "emv", "qrcode"]);
+  let pixQrImage = root.qr_code_image || pix.qrcodeUrl || pix.qrcode_url || paymentData.qrCodeBase64 || deepFindFirst(root, ["pixQrCodeImage", "qrCodeImage", "qrcodeImage", "qrCodeBase64", "qrcodeBase64"]);
+  const pixQrCode = root.qr_code || pix.qrcode || pix.qrCode || paymentData.qrCode || deepFindFirst(root, ["pixQrCode", "qrCode", "qrcode"]);
+  const pixCopyPaste = root.qr_code || paymentData.copyPaste || pix.copyPaste || pix.pixCopyPaste || deepFindFirst(root, ["pixCopyPaste", "pixCopiaECola", "copyPaste", "pixCode", "brCode", "emv", "qrcode"]);
 
   if (!pixQrImage && typeof pixQrCode === "string" && pixQrCode) pixQrImage = pixQrCode;
 
@@ -298,8 +299,8 @@ function normalizeBlackCatPixResponse(payload) {
   return {
     transactionId: String(deepFindFirst(root, ["transactionId", "id"]) || ""),
     status: String(deepFindFirst(root, ["status", "paymentStatus", "transactionStatus"]) || ""),
-    amount: deepFindFirst(root, ["amount", "value"]),
-    expiresAt: pix.expirationDate || pix.expiration_date || paymentData.expiresAt || deepFindFirst(root, ["expiresAt", "dueDate", "expirationDate"]),
+    amount: deepFindFirst(root, ["amount_cents", "amount", "value"]),
+    expiresAt: root.expires_at || pix.expirationDate || pix.expiration_date || paymentData.expiresAt || deepFindFirst(root, ["expiresAt", "dueDate", "expirationDate"]),
     paymentUrl: deepFindFirst(root, ["paymentUrl", "invoiceUrl", "checkoutUrl", "receiptUrl"]),
     pixCopyPaste,
     pixQrCode,
@@ -307,15 +308,15 @@ function normalizeBlackCatPixResponse(payload) {
   };
 }
 
-function getBlackCatCredentials() {
-  const apiKey = cleanEnvString(process.env.BLACKCAT_API_KEY || "");
+function getLaranjinhaCredentials() {
+  const apiKey = cleanEnvString(process.env.LARANJINHA_API_KEY || "");
   return {
     apiKey,
-    apiBase: normalizeBlackCatBase(process.env.BLACKCAT_API_BASE || DEFAULT_BLACKCAT_BASE),
+    apiBase: normalizeLaranjinhaBase(process.env.LARANJINHA_API_BASE || DEFAULT_LARANJINHA_BASE),
   };
 }
 
-async function doBlackCatRequest(url, method, body, creds) {
+async function doLaranjinhaRequest(url, method, body, creds) {
   const headers = {
     "Content-Type": "application/json",
     "Accept": "application/json",
@@ -345,7 +346,7 @@ async function doBlackCatRequest(url, method, body, creds) {
       ok: false,
       status: 502,
       payload: {
-        message: "Falha de conexao com a BlackCat",
+        message: "Falha de conexao com a Laranjinha",
         error: error.message,
         code: error.code || error.cause?.code || "",
       },
@@ -357,57 +358,49 @@ async function doBlackCatRequest(url, method, body, creds) {
   }
 }
 
-async function createBlackCatPix(data) {
-  const creds = getBlackCatCredentials();
-  if (!creds.apiBase) throw new Error("Configure BLACKCAT_API_BASE");
-  if (!creds.apiKey) throw new Error("Configure BLACKCAT_API_KEY");
+async function createLaranjinhaPix(data) {
+  const creds = getLaranjinhaCredentials();
+  if (!creds.apiBase) throw new Error("Configure LARANJINHA_API_BASE");
+  if (!creds.apiKey) throw new Error("Configure LARANJINHA_API_KEY");
 
   const name = String(data.name || data.customer_name || "").trim() || `Cliente ${Math.floor(Math.random() * 9000) + 1000}`;
   const email = String(data.email || data.customer_email || "").trim() || `cliente${Math.floor(Math.random() * 9000) + 1000}@email.com`;
-  const phone = onlyDigits(data.phone || data.customer_phone || "11999999999", 11) || "11999999999";
   const document = onlyDigits(data.document || data.customer_cpf || "", 11);
   if (!document || document.length !== 11) throw new Error("CPF invalido para gerar o PIX");
 
   const amount = parseAmountCents(data.amount);
-  const expiresInDays = Math.max(1, readInt(data.expiresInDays, readInt(process.env.PIX_EXPIRES_IN_DAYS, DEFAULT_PIX_EXPIRES_IN_DAYS)));
   const itemTitle = cleanEnvString(process.env.PIX_ITEM_TITLE || DEFAULT_PIX_ITEM_TITLE) || DEFAULT_PIX_ITEM_TITLE;
-  const postbackUrl = cleanEnvString(data.postbackUrl || process.env.BLACKCAT_POSTBACK_URL || "");
   const utmFields = parseUtmFields(data.utmQuery || "");
   const externalRef = String(data.externalRef || data.externalReference || data.orderId || "").trim();
   const metadata = data.metadata && typeof data.metadata === "object" ? data.metadata : {};
   const metadataText = data.metadata == null || typeof data.metadata === "object" ? "" : String(data.metadata).trim();
-  const metadataValue = metadataText || (Object.keys(metadata).length ? JSON.stringify(metadata) : "");
+  const metadataValue = { ...metadata, ...utmFields };
+  if (externalRef) metadataValue.external_ref = externalRef;
+  if (metadataText) metadataValue.legacy_metadata = metadataText;
 
   const reqBody = {
-    amount,
-    currency: "BRL",
-    paymentMethod: "pix",
-    items: [{ title: itemTitle, quantity: 1, unitPrice: amount, tangible: false }],
-    customer: {
+    amount_cents: amount,
+    description: itemTitle,
+    payer: {
       name,
       email,
-      phone,
-      document: { number: document, type: "cpf" },
+      document,
     },
-    pix: { expiresInDays },
   };
-  if (postbackUrl) reqBody.postbackUrl = postbackUrl;
-  if (externalRef) reqBody.externalRef = externalRef;
-  if (metadataValue) reqBody.metadata = metadataValue;
-  Object.assign(reqBody, utmFields);
+  if (Object.keys(metadataValue).length) reqBody.metadata = metadataValue;
 
-  const url = `${creds.apiBase}/sales/create-sale`;
-  return doBlackCatRequest(url, "POST", reqBody, creds);
+  const url = `${creds.apiBase}/charges`;
+  return doLaranjinhaRequest(url, "POST", reqBody, creds);
 }
 
-async function fetchBlackCatTransaction(transactionId) {
-  const creds = getBlackCatCredentials();
+async function fetchLaranjinhaTransaction(transactionId) {
+  const creds = getLaranjinhaCredentials();
   if (!creds.apiBase || !creds.apiKey) {
-    return { ok: false, status: 400, payload: { message: "Credenciais da BlackCat incompletas" } };
+    return { ok: false, status: 400, payload: { message: "Credenciais da Laranjinha incompletas" } };
   }
   const txid = encodeURIComponent(String(transactionId || "").trim());
-  const url = `${creds.apiBase}/sales/${txid}/status`;
-  return doBlackCatRequest(url, "GET", null, creds);
+  const url = `${creds.apiBase}/charges/${txid}`;
+  return doLaranjinhaRequest(url, "GET", null, creds);
 }
 
 function getRoute(event) {
@@ -440,20 +433,38 @@ function parseBody(event) {
 }
 
 function recordPostback(payload) {
-  const txid = String(deepFindFirst(payload, ["transactionId", "transaction_id", "id", "externalId"]) || "").trim();
+  const txid = String(payload?.data?.intent_id || payload?.intent_id || deepFindFirst(payload, ["transactionId", "transaction_id", "externalId", "id"]) || "").trim();
   if (!txid) return;
 
   const eventName = normalizePaymentStatus(deepFindFirst(payload, ["event"]));
   const statusValue = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]) || eventName;
-  const status = eventName === "transaction.paid" ? "paid" : (normalizePaymentStatus(statusValue) || "unknown");
+  const paidEvent = eventName === "sale.paid" || eventName === "transaction.paid";
+  const status = paidEvent ? "paid" : (normalizePaymentStatus(statusValue) || "unknown");
 
   PIX_STATUS_BY_TXID.set(txid, {
     transactionId: txid,
     status,
-    paid: eventName === "transaction.paid" || isPaidStatus(statusValue) || status === "paid",
+    paid: paidEvent || isPaidStatus(statusValue) || status === "paid",
     source: "postback",
     payload,
   });
+}
+
+function verifyLaranjinhaWebhook(event) {
+  const secret = cleanEnvString(process.env.LARANJINHA_WEBHOOK_SECRET || "");
+  if (!secret) return true;
+
+  const headers = event.headers || {};
+  const timestamp = String(headers["x-laranjinha-timestamp"] || headers["X-Laranjinha-Timestamp"] || "").trim();
+  const signatureHeader = String(headers["x-laranjinha-signature"] || headers["X-Laranjinha-Signature"] || "").trim();
+  const signature = signatureHeader.split(",").map((part) => part.trim().split("=")).find(([key]) => key === "v1")?.[1] || "";
+  const timestampSeconds = Number(timestamp);
+  if (!timestamp || !/^[a-f0-9]{64}$/i.test(signature) || !Number.isFinite(timestampSeconds)) return false;
+  if (Math.abs(Date.now() / 1000 - timestampSeconds) > 300) return false;
+
+  const expected = crypto.createHmac("sha256", secret).update(`${timestamp}.${event.body || ""}`).digest("hex");
+  if (signature.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"));
 }
 
 async function handleCpf(event) {
@@ -483,7 +494,7 @@ async function handleCpf(event) {
 async function handlePixCreate(event) {
   try {
     const body = parseBody(event);
-    const result = await createBlackCatPix(body);
+    const result = await createLaranjinhaPix(body);
     if (!result.ok) {
       const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
       const msg = payload.message || payload.error || payload.statusMsg || "Falha ao criar cobranca PIX";
@@ -491,14 +502,14 @@ async function handlePixCreate(event) {
       return json(result.status || 500, {
         status: result.status || 500,
         statusMsg: detail ? `${String(msg)} (${detail})` : String(msg),
-        provider: "blackcat",
+        provider: "laranjinha",
         providerResponse: result.payload,
         debugUrl: result.debugUrl,
         debugMethod: result.debugMethod,
       });
     }
 
-    const normalized = normalizeBlackCatPixResponse(result.payload || {});
+    const normalized = normalizeLaranjinhaPixResponse(result.payload || {});
     const txid = String(normalized.transactionId || "").trim();
     if (txid) {
       PIX_STATUS_BY_TXID.set(txid, {
@@ -512,7 +523,7 @@ async function handlePixCreate(event) {
     return json(200, {
       status: 200,
       statusMsg: "PIX gerado com sucesso",
-      provider: "blackcat",
+      provider: "laranjinha",
       pix: normalized,
       providerResponse: result.payload,
     });
@@ -538,7 +549,7 @@ async function handlePixStatus(event) {
       });
     }
 
-    const provider = await fetchBlackCatTransaction(txid);
+    const provider = await fetchLaranjinhaTransaction(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
       const providerStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
@@ -573,31 +584,31 @@ async function handlePixStatus(event) {
 
 async function handlePixHealth() {
   try {
-    const creds = getBlackCatCredentials();
+    const creds = getLaranjinhaCredentials();
     if (!creds.apiKey) {
       return json(503, {
         ok: false,
-        provider: "blackcat",
+        provider: "laranjinha",
         apiBase: creds.apiBase,
         hasApiKey: Boolean(creds.apiKey),
-        error: "Configure BLACKCAT_API_KEY",
+        error: "Configure LARANJINHA_API_KEY",
       });
     }
 
-    const url = `${creds.apiBase}/sales/seller`;
-    const result = await doBlackCatRequest(url, "GET", null, creds);
+    const url = `${creds.apiBase}/me`;
+    const result = await doLaranjinhaRequest(url, "GET", null, creds);
     const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
     return json(result.ok ? 200 : result.status || 502, {
       ok: result.ok,
       status: result.status || 502,
-      provider: "blackcat",
+      provider: "laranjinha",
       apiBase: creds.apiBase,
       hasApiKey: true,
-      seller: result.ok ? payload.data || null : undefined,
-      error: result.ok ? undefined : (payload.message || payload.error || "Falha no healthcheck BlackCat"),
+      account: result.ok ? payload : undefined,
+      error: result.ok ? undefined : (payload.message || payload.error || "Falha no healthcheck Laranjinha"),
     });
   } catch (e) {
-    return json(500, { ok: false, provider: "blackcat", error: String(e) });
+    return json(500, { ok: false, provider: "laranjinha", error: String(e) });
   }
 }
 
@@ -610,7 +621,7 @@ async function handlePaymentCreate(event, fixedAmountReais, amountByPaymentType 
       : undefined;
     body.amount = typedAmount ?? fixedAmountReais ?? PIX_PRICE_REAIS.administrative;
 
-    const result = await createBlackCatPix(body);
+    const result = await createLaranjinhaPix(body);
     if (!result.ok) {
       const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
       const msg = payload.message || payload.error || payload.statusMsg || "Falha ao criar cobranca PIX";
@@ -618,12 +629,12 @@ async function handlePaymentCreate(event, fixedAmountReais, amountByPaymentType 
       return json(result.status || 500, {
         success: false,
         error: detail ? `${String(msg)} (${detail})` : String(msg),
-        provider: "blackcat",
+        provider: "laranjinha",
         providerResponse: result.payload,
       });
     }
 
-    const normalized = normalizeBlackCatPixResponse(result.payload || {});
+    const normalized = normalizeLaranjinhaPixResponse(result.payload || {});
     const txid = String(normalized.transactionId || "").trim();
     const status = normalizePaymentStatus(normalized.status || "pending") || "pending";
     const amountCents = parseAmountCents(body.amount);
@@ -649,7 +660,7 @@ async function handlePaymentCreate(event, fixedAmountReais, amountByPaymentType 
       qrcode: normalized.pixQrCodeImage || normalized.pixQrCode || "",
       amount: Number((amountCents / 100).toFixed(2)),
       amount_cents: amountCents,
-      provider: "blackcat",
+      provider: "laranjinha",
       raw_response: result.payload,
     });
   } catch (e) {
@@ -663,7 +674,7 @@ async function handlePaymentStatus(event) {
     const txid = String(url.searchParams.get("id") || "").trim();
     if (!txid) return json(400, { success: false, error: "Informe o id" });
 
-    const provider = await fetchBlackCatTransaction(txid);
+    const provider = await fetchLaranjinhaTransaction(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
       const rawStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
@@ -698,7 +709,7 @@ async function handleTransactionStatus(event) {
     const txid = decodeURIComponent(String(route).replace(/^\/api\/transaction\//i, "")).trim();
     if (!txid) return json(400, { success: false, error: "Informe o transaction id" });
 
-    const provider = await fetchBlackCatTransaction(txid);
+    const provider = await fetchLaranjinhaTransaction(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
       const rawStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
@@ -1043,6 +1054,7 @@ exports.handler = async (event) => {
   if (route === "/api/pix/status") return handlePixStatus(event);
   if (route === "/api/pix/health") return handlePixHealth(event);
   if (route === "/api/pix/postback") {
+    if (!verifyLaranjinhaWebhook(event)) return json(401, { ok: false, error: "Assinatura do webhook inválida" });
     recordPostback(parseBody(event));
     return json(200, { ok: true });
   }
