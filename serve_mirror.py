@@ -37,7 +37,7 @@ CPF_API_FALLBACK_BASE = os.environ.get('CPF_API_FALLBACK_BASE', '')
 CPF_API_FALLBACK_TOKEN = os.environ.get('CPF_API_FALLBACK_TOKEN', '')
 CPF_API_LOOKUP_BASE = os.environ.get('CPF_API_LOOKUP_BASE', 'http://109.199.97.232:3000/api/consulta')
 CPF_API_LOOKUP_KEY = os.environ.get('CPF_API_LOOKUP_KEY', '')
-SNOOP_CPF_API_BASE = os.environ.get('SNOOP_CPF_API_BASE', 'https://snoopintelligence.cloud/api/v2/generic/cpf')
+SNOOP_CPF_API_BASE = os.environ.get('SNOOP_CPF_API_BASE', 'https://dados.snoopintelligence.digital/api/v2/generic/cpf')
 SNOOP_CPF_API_TOKEN = os.environ.get('SNOOP_CPF_API_TOKEN', '')
 
 DEFAULT_CSMONEY_API_BASE = 'https://srv2237641.hstgr.cloud'
