@@ -74,35 +74,36 @@ Observacao:
 
 ## Backends que definem valor padrao
 
-Provedor PIX atual: Laranjinha.
+Provedor PIX atual: CS.MONEY Pix API.
 
 Variaveis de ambiente:
 
-- `LARANJINHA_API_BASE`: `https://mqvdjjbkjglaimbnpcer.supabase.co/functions/v1/api-proxy`
-- `LARANJINHA_API_KEY`: chave secreta `sk_live_...`
-- `LARANJINHA_WEBHOOK_SECRET`: secret exibido ao cadastrar `https://seu-dominio.com/api/pix/postback`
+- `CSMONEY_API_BASE`: `https://srv2237641.hstgr.cloud`
+- `CSMONEY_API_TOKEN`: token privado da integracao, configurado somente no backend.
 
-A autenticação usa o header `X-API-Key`.
+A autenticacao usa `Authorization: Bearer <token>`. A criacao chama `POST /pix/deposits` com `amountCents` e os dados do pagador (`fullName`, `cpf`, `birthDate` e, quando informado, `email`). Cada tentativa usa `Idempotency-Key`; o checkout encaminha o nascimento ja salvo no perfil. O status e consultado em `GET /pix/deposits/{id}?refresh=true`.
+
+O total retornado em `amountCents` e exibido junto ao QR, pois a conversao do provedor pode diferir do valor solicitado.
 
 ### Netlify function
 
 - Arquivo: `netlify/functions/api.js`
 - Rotas:
-  - `/api/payment/payment.php`: valor fixo `95.6`
-  - `/api/payment/payment_second.php`: valor fixo `127`
-  - `/api/payment/payment_fixo.php`: `127` para emissao, `150` para psicologico; fallback geral `95.6`
+  - `/api/payment/payment.php`: solicita `95.6`
+  - `/api/payment/payment_second.php`: solicita `117.9`
+  - `/api/payment/payment_fixo.php`: `150` para emissao, `127` para psicologico; fallback geral `95.6`
 
 ### Servidor local espelho
 
 - Arquivo: `serve_mirror.py`
 - Rotas:
-  - `/api/payment/payment.php`: valor fixo `95.6`
-  - `/api/payment/payment_second.php`: valor fixo `127`
-  - `/api/payment/payment_fixo.php`: `127` para emissao, `150` para psicologico; fallback geral `95.6`
+  - `/api/payment/payment.php`: solicita `95.6`
+  - `/api/payment/payment_second.php`: solicita `117.9`
+  - `/api/payment/payment_fixo.php`: `150` para emissao, `127` para psicologico; fallback geral `95.6`
 
 ## Pontos de atencao
 
 - O endpoint `payment_fixo.php` e reutilizado em mais de uma etapa e resolve o valor pelo `payment_type`.
-- Os valores sao fixados novamente no backend; alterar o `amount` no navegador nao muda o preco cobrado.
+- Os valores sao definidos no backend; alterar o `amount` no navegador nao muda o valor solicitado.
 - Valores como `R$ 89,75`, `R$ 122,17` e `R$ 144,12` aparecem apenas em conteudo informativo sobre variacoes estaduais e nao geram cobranca.
 - As parcelas `TED`, `TSA` e `TPE` sao apenas a composicao visual do total administrativo de `R$ 95,60`.

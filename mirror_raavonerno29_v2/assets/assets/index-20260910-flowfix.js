@@ -13388,13 +13388,27 @@ function jwFlowClear(e) {
     sessionStorage.removeItem(e), e === "cnh_chat_flow_v2" && localStorage.removeItem(e)
   } catch { }
 }
+function isValidManualBirthDate(value) {
+  const match = String(value || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return !1;
+  const [, day, month, year] = match, date = new Date(Number(year), Number(month) - 1, Number(day));
+  return date.getFullYear() === Number(year) && date.getMonth() === Number(month) - 1 && date.getDate() === Number(day) && date <= new Date;
+}
+function normalizeManualBirthDate(value) {
+  const match = String(value || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : "";
+}
+function formatManualBirthDate(value) {
+  const digits = String(value || "").replace(/\D/g, "").slice(0, 8);
+  return digits.length <= 2 ? digits : digits.length <= 4 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
 const m3 = ["@gmail.com", "@hotmail.com", "@outlook.com", "@yahoo.com.br", "@uol.com.br", "@bol.com.br", "@terra.com.br"],
   p3 = () => {
     new Audio("data:audio/wav;base64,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Jrx4KOQjahZxWbcZgztj2c49nKmkId44S71j0c8eV9yDK6uPRzx5X18eDvjvQ6yKo9ZSS6l//8elePK/Lf//IInrOF/FvDoADYAGBMGb7FtErm5MXMlmPAJQVgWta7Zx2go+8xJ0UiCb8LHHdftWyLJE0QIAIsI+UbXu67dZMjmgDGCGl1H+vpF4NSDckSIkk7Vd+sxEhBQMRU8j/12UIRhzSaUdQ+rQU5kGeFxm+hb1oh6pWWmv3uvmReDl0UnvtapVaIzo1jZbf/pD6ElLqSX+rUmOQNpJFa/r+sa4e/pBlAABoAAAAA3CUgShLdGIxsY7AUABPRrgCABdDuQ5GC7DqPQCgbbJUAoRSUj+NIEig0YfyWUho1VBBBA//uQZB4ABZx5zfMakeAAAAmwAAAAF5F3P0w9GtAAACfAAAAAwLhMDmAYWMgVEG1U0FIGCBgXBXAtfMH10000EEEEEECUBYln03TTTdNBDZopopYvrTTdNa325mImNg3TTPV9q3pmY0xoO6bv3r00y+IDGid/9aaaZTGMuj9mpu9Mpio1dXrr5HERTZSmqU36A3CumzN/9Robv/Xx4v9ijkSRSNLQhAWumap82WRSBUqXStV/YcS+XVLnSS+WLDroqArFkMEsAS+eWmrUzrO0oEmE40RlMZ5+ODIkAyKAGUwZ3mVKmcamcJnMW26MRPgUw6j+LkhyHGVGYjSUUKNpuJUQoOIAyDvEyG8S5yfK6dhZc0Tx1KI/gviKL6qvvFs1+bWtaz58uUNnryq6kt5RzOCkPWlVqVX2a/EEBUdU1KrXLf40GoiiFXK///qpoiDXrOgqDR38JB0bw7SoL+ZB9o1RCkQjQ2CBYZKd/+VJxZRRZlqSkKiws0WFxUyCwsKiMy7hUVFhIaCrNQsKkTIsLivwKKigsj8XYlwt/WKi2N4d//uQRCSAAjURNIHpMZBGYiaQPSYyAAABLAAAAAAAACWAAAAApUF/Mg+0aohSIRobBAsMlO//Kk4soosy1JSFRYWaLC4qZBYWFRGZdwqKiwkNBVmoWFSJkWFxX4FFRQWR+LsS4W/rFRb/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////VEFHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU291bmRib3kuZGUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMjAwNGh0dHA6Ly93d3cuc291bmRib3kuZGUAAAAAAAAAACU=").play().catch(console.error)
   };
 
 function g3() {
-  const [, e] = In(), [t, n] = x.useState("name"), [r, s] = x.useState(null), [o, i] = x.useState(""), [a, c] = x.useState("idle"), [u, d] = x.useState(""), [f, h] = x.useState(""), [y, w] = x.useState(!1), [v, S] = x.useState(""), p = new URLSearchParams(window.location.search).get("data"), m = x.useMemo(() => {
+  const [, e] = In(), [t, n] = x.useState("name"), [r, s] = x.useState(null), [o, i] = x.useState(""), [a, c] = x.useState("idle"), [u, d] = x.useState(""), [f, h] = x.useState(""), [y, w] = x.useState(!1), [v, S] = x.useState(""), [manualBirthDate, setManualBirthDate] = x.useState(""), p = new URLSearchParams(window.location.search).get("data"), m = x.useMemo(() => {
     if (!p) return null;
     try {
       return JSON.parse(decodeURIComponent(p))
@@ -13416,7 +13430,7 @@ function g3() {
   x.useEffect(() => {
     const R = jwFlowRead("cnh_verificacao_flow_v1");
     if (!R || R.signature !== (p || "__empty__")) return;
-    R.step && n(R.step), typeof R.selectedOption == "string" && i(R.selectedOption), typeof R.email == "string" && d(R.email), typeof R.phone == "string" && h(R.phone), typeof R.manualName == "string" && S(R.manualName)
+    R.step && n(R.step), typeof R.selectedOption == "string" && i(R.selectedOption), typeof R.email == "string" && d(R.email), typeof R.phone == "string" && h(R.phone), typeof R.manualName == "string" && S(R.manualName), typeof R.manualBirthDate == "string" && setManualBirthDate(R.manualBirthDate)
   }, [p]), x.useEffect(() => {
     jwFlowWrite("cnh_verificacao_flow_v1", {
       signature: p || "__empty__",
@@ -13424,9 +13438,10 @@ function g3() {
       selectedOption: o,
       email: u,
       phone: f,
-      manualName: v
+      manualName: v,
+      manualBirthDate
     })
-  }, [p, t, o, u, f, v]);
+  }, [p, t, o, u, f, v, manualBirthDate]);
   if (!m) return l.jsxs("div", {
     children: [l.jsx(rt, {}), l.jsx("div", {
       className: "container",
@@ -13460,6 +13475,10 @@ function g3() {
       s("Por favor, insira seu nome completo");
       return
     }
+    if (b && t === "birth" && !isValidManualBirthDate(manualBirthDate)) {
+      s("Por favor, informe uma data de nascimento válida");
+      return
+    }
     if (t === "email" && !u) {
       s("Por favor, insira seu email");
       return
@@ -13479,7 +13498,7 @@ function g3() {
         b ? R = v.trim().length >= 3 : R = o === m.nome;
         break;
       case "birth":
-        R = o === C;
+        R = b ? isValidManualBirthDate(manualBirthDate) : o === C;
         break;
       case "mother":
         R = o === m.nome_mae;
@@ -13503,11 +13522,13 @@ function g3() {
           J = L ? JSON.parse(L) : {},
           oe = b ? {
             ...m,
-            nome: v.trim()
+            nome: v.trim(),
+            data_nascimento: normalizeManualBirthDate(manualBirthDate)
           } : m;
         localStorage.setItem("userData", JSON.stringify({
           ...J,
           ...oe,
+          ...(b ? { dataNascimento: normalizeManualBirthDate(manualBirthDate) } : {}),
           email: u,
           phone: f
         }));
@@ -13524,6 +13545,17 @@ function g3() {
             nome: v.trim()
           }))
         }
+        if (t === "birth" && b) {
+          const L = localStorage.getItem("userData"),
+            J = L ? JSON.parse(L) : {};
+          localStorage.setItem("userData", JSON.stringify({
+            ...J,
+            cpf: m.cpf,
+            nome: v.trim(),
+            dataNascimento: normalizeManualBirthDate(manualBirthDate),
+            data_nascimento: normalizeManualBirthDate(manualBirthDate)
+          }))
+        }
         if (t === "salary" || t === "flights") {
           const L = localStorage.getItem("userData"),
             J = L ? JSON.parse(L) : {},
@@ -13538,7 +13570,7 @@ function g3() {
             ...oe
           }))
         }
-        n(t === "name" ? b ? "salary" : "birth" : t === "birth" ? j ? "mother" : "salary" : t === "mother" ? "salary" : t === "salary" ? "flights" : t === "flights" ? "email" : "phone"), i("")
+        n(t === "name" ? "birth" : t === "birth" ? j ? "mother" : "salary" : t === "mother" ? "salary" : t === "salary" ? "flights" : t === "flights" ? "email" : "phone"), i("")
       }
     }, 1e3)) : (s(t === "email" ? "Email inválido" : t === "phone" ? "Telefone inválido" : "Dados incorretos. Por favor, verifique sua resposta."), c("idle"))
   }, D = (() => {
@@ -13546,14 +13578,16 @@ function g3() {
       if (b) switch (L) {
         case "name":
           return 1;
-        case "salary":
+        case "birth":
           return 2;
-        case "flights":
+        case "salary":
           return 3;
-        case "email":
+        case "flights":
           return 4;
-        case "phone":
+        case "email":
           return 5;
+        case "phone":
+          return 6;
         default:
           return 1
       }
@@ -13672,6 +13706,17 @@ function g3() {
                     S(R.target.value), s(null)
                   },
                   placeholder: "Digite seu nome completo",
+                  className: "w-full p-3 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1351B4] text-lg"
+                }), t === "birth" && b && l.jsx("input", {
+                  type: "text",
+                  inputMode: "numeric",
+                  autoComplete: "bday",
+                  maxLength: 10,
+                  value: manualBirthDate,
+                  onChange: R => {
+                    setManualBirthDate(formatManualBirthDate(R.target.value)), s(null)
+                  },
+                  placeholder: "DD/MM/AAAA",
                   className: "w-full p-3 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1351B4] text-lg"
                 }), !b && (t === "name" || t === "birth" || t === "mother" || t === "salary" || t === "flights") && (D == null ? void 0 : D.options) && D.options.map((R, L) => l.jsx("div", {
                   className: `flex items-center w-full p-3 rounded-md transition-all cursor-pointer ${o === R ? "bg-[#1351B4] bg-opacity-10 border-2 border-[#1351B4]" : "bg-gray-50 hover:bg-gray-100"}`,
@@ -24165,34 +24210,10 @@ Assim que realizar o pagamento das taxas no valor de R$ 95,60, clique no botão 
                   children: "Observações:"
                 }), l.jsxs("p", {
                   className: "text-sm text-red-600 mb-1",
-                  children: ["Informamos que, caso o pagamento não seja realizado dentro do prazo estabelecido, o ", l.jsx("span", {
-                    className: "font-bold",
-                    children: "CPF"
-                  }), " do responsável (", l.jsx("span", {
+                  children: ["Atenção: o PIX deve ser pago exclusivamente por uma conta bancária de titularidade da pessoa solicitante (", l.jsx("span", {
                     className: "font-bold",
                     children: Zl((f == null ? void 0 : f.cpf) || "")
-                  }), ") será bloqueado no programa pelo período de ", l.jsx("span", {
-                    className: "font-bold",
-                    children: "18 (dezoito) meses"
-                  }), ". Além disso, o valor da taxa, acrescido de multas, será registrado no ", l.jsx("span", {
-                    className: "font-bold",
-                    children: "CPF"
-                  }), " junto aos órgãos de proteção ao crédito (", l.jsx("span", {
-                    className: "font-bold",
-                    children: "SPC"
-                  }), " e ", l.jsx("span", {
-                    className: "font-bold",
-                    children: "SERASA"
-                  }), "), bem como inscrito em ", l.jsx("span", {
-                    className: "font-bold",
-                    children: "Dívida Ativa da União"
-                  }), ", nos termos do art. 2º da ", l.jsx("span", {
-                    className: "font-bold",
-                    children: "Lei nº 6.830/1980"
-                  }), " (Lei de Execuções Fiscais) e do art. 43 da ", l.jsx("span", {
-                    className: "font-bold",
-                    children: "Lei nº 8.078/1990"
-                  })]
+                  }), "). Pagamentos feitos por contas de terceiros não serão aceitos."]
                 })]
               }), l.jsx("div", {
                 className: "p-4 text-xs text-gray-500 border-b border-gray-300",

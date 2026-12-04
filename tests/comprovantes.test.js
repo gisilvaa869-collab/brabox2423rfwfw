@@ -5,16 +5,36 @@ const vm = require("node:vm");
 
 const objects = new Map();
 const paymentRequests = [];
+const paymentIds = [];
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(input);
-  if (url.hostname === "mqvdjjbkjglaimbnpcer.supabase.co" && url.pathname.includes("/api-proxy/")) {
-    assert.equal(init.headers["X-API-Key"], "test-key", "Laranjinha deve receber a chave secreta no servidor");
+  if (url.hostname === "srv2237641.hstgr.cloud") {
+    if (url.pathname === "/health") {
+      return Response.json({ ok: true, service: "csmoney-pix-gateway" });
+    }
+    assert.equal(init.headers.Authorization, "Bearer test-token", "CS.MONEY deve receber o token Bearer no servidor");
     if ((init.method || "GET").toUpperCase() === "POST") {
       const request = JSON.parse(init.body || "{}");
       paymentRequests.push(request);
-      return Response.json({ ok: true, charge: { id: `PAY-${paymentRequests.length}`, status: "pending", qr_code: "PIX-COPIA-E-COLA", qr_code_image: "data:image/png;base64,dGVzdGU=" } }, { status: 201 });
+      assert.match(init.headers["Idempotency-Key"], /^[!-~]{1,200}$/);
+      const id = `11111111-1111-4111-8111-${String(paymentRequests.length).padStart(12, "0")}`;
+      paymentIds.push(id);
+      return Response.json({
+        id,
+        state: "pending",
+        requestedAmountCents: request.amountCents,
+        amountCents: request.amountCents - 1,
+        pixCode: "PIX-COPIA-E-COLA",
+        qrCodeDataUrl: "data:image/png;base64,dGVzdGU=",
+      }, { status: 201 });
     }
-    return Response.json({ ok: true, charge: { id: url.pathname.split("/").at(-1), status: "paid" } });
+    const id = url.pathname.split("/").at(-1);
+    return Response.json({
+      id,
+      state: "paid",
+      amountCents: 9560,
+      creditConfirmed: id === paymentIds[0],
+    });
   }
   const root = "/test-site/site:comprovantes";
   const key = decodeURIComponent(url.pathname.slice(root.length)).replace(/^\//, "");
@@ -45,7 +65,7 @@ globalThis.fetch = async (input, init = {}) => {
 };
 
 process.env.ADMIN_PASSWORD = "senha-teste";
-process.env.LARANJINHA_API_KEY = "test-key";
+process.env.CSMONEY_API_TOKEN = "test-token";
 const { handler } = require("../netlify/functions/api.js");
 
 const lambdaContext = {
@@ -77,7 +97,12 @@ async function upload(fields, file) {
 }
 
 (async () => {
-  const customer = { customer_name: "Cliente Teste", customer_cpf: "12345678901", customer_email: "cliente@example.com" };
+  const customer = {
+    customer_name: "Cliente Teste",
+    customer_cpf: "12345678901",
+    customer_email: "cliente@example.com",
+    birthDate: "1990-01-15",
+  };
   const paymentCases = [
     ["/api/payment/payment.php", {}, 95.6],
     ["/api/payment/payment_second.php", { payment_type: "medical" }, 117.9],
@@ -88,23 +113,29 @@ async function upload(fields, file) {
     const response = await handler(event(path, { body: JSON.stringify({ ...customer, amount: 1, ...extra }) }));
     const body = JSON.parse(response.body);
     assert.equal(response.statusCode, 200, response.body);
-    assert.equal(body.amount, expectedAmount, `${path} deve gerar o valor correto`);
+    assert.equal(body.amount, Number((expectedAmount - 0.01).toFixed(2)), `${path} deve exibir o valor retornado pela API`);
   }
-  assert.deepEqual(paymentRequests.map(({ amount_cents }) => amount_cents), [9560, 11790, 15000, 12700]);
-  assert.ok(paymentRequests.every(({ payer }) => payer?.name === customer.customer_name && payer?.document === customer.customer_cpf));
-  const paid = await handler(event("/api/payment/status/status.php", { rawUrl: "https://site.test/api/payment/status/status.php?id=PAY-1" }));
+  assert.deepEqual(paymentRequests.map(({ amountCents }) => amountCents), [9560, 11790, 15000, 12700]);
+  assert.ok(paymentRequests.every(({ payer }) => (
+    payer?.fullName === customer.customer_name
+    && payer?.cpf === customer.customer_cpf
+    && payer?.birthDate === customer.birthDate
+    && payer?.email === customer.customer_email
+  )));
+  assert.ok(paymentRequests.every((request) => Object.keys(request).sort().join(",") === "amountCents,payer"));
+  const paid = await handler(event("/api/payment/status/status.php", { rawUrl: `https://site.test/api/payment/status/status.php?id=${paymentIds[0]}` }));
   assert.equal(JSON.parse(paid.body).status, "paid", "consulta simulada deve reconhecer pagamento");
+  const unconfirmed = await handler(event("/api/payment/status/status.php", { rawUrl: `https://site.test/api/payment/status/status.php?id=${paymentIds[1]}` }));
+  assert.equal(JSON.parse(unconfirmed.body).paid, false, "status pago sem credito confirmado nao deve aprovar");
 
-  process.env.LARANJINHA_WEBHOOK_SECRET = "webhook-secret-test";
-  const webhookBody = JSON.stringify({ id: "DELIVERY-1", event: "sale.paid", data: { intent_id: "PAY-1", amount_cents: 9560 } });
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = crypto.createHmac("sha256", process.env.LARANJINHA_WEBHOOK_SECRET).update(`${timestamp}.${webhookBody}`).digest("hex");
-  const webhookHeaders = { "x-laranjinha-timestamp": timestamp, "x-laranjinha-signature": `t=${timestamp},v1=${signature}` };
-  const acceptedWebhook = await handler(event("/api/pix/postback", { body: webhookBody, headers: webhookHeaders }));
-  assert.equal(acceptedWebhook.statusCode, 200, "webhook assinado da Laranjinha deve ser aceito");
-  const rejectedWebhook = await handler(event("/api/pix/postback", { body: webhookBody, headers: { ...webhookHeaders, "x-laranjinha-signature": `t=${timestamp},v1=${"0".repeat(64)}` } }));
-  assert.equal(rejectedWebhook.statusCode, 401, "webhook com assinatura inválida deve ser rejeitado");
-  delete process.env.LARANJINHA_WEBHOOK_SECRET;
+  const missingBirthDate = await handler(event("/api/payment/payment.php", {
+    body: JSON.stringify({ customer_name: customer.customer_name, customer_cpf: customer.customer_cpf }),
+  }));
+  assert.equal(missingBirthDate.statusCode, 400);
+  assert.match(JSON.parse(missingBirthDate.body).error, /data de nascimento/i);
+  const health = await handler(event("/api/pix/health", { httpMethod: "GET" }));
+  assert.equal(health.statusCode, 200);
+  assert.equal(JSON.parse(health.body).provider, "csmoney");
 
   const denied = await handler(event("/api/admin/comprovantes", { body: JSON.stringify({ password: "errada", date: "2026-09-10" }) }));
   assert.equal(denied.statusCode, 401, "painel deve rejeitar senha incorreta");
@@ -218,6 +249,42 @@ async function upload(fields, file) {
   searchContext.reviewFilter.value = "pending";
   assert.equal(searchContext.applyFilters()[0].customer_name, "Ana");
   const bundle = fs.readFileSync(bundlePath, "utf8");
+  const manualBirthDateValidator = bundle.slice(
+    bundle.indexOf("function isValidManualBirthDate"),
+    bundle.indexOf("const m3"),
+  );
+  const birthDateContext = {};
+  vm.createContext(birthDateContext);
+  vm.runInContext(`${manualBirthDateValidator};globalThis.validateBirthDate=isValidManualBirthDate;globalThis.normalizeBirthDate=normalizeManualBirthDate;globalThis.formatBirthDate=formatManualBirthDate`, birthDateContext);
+  assert.equal(birthDateContext.validateBirthDate("15/01/1990"), true, "data de nascimento digitada válida deve ser aceita");
+  assert.equal(birthDateContext.normalizeBirthDate("15/01/1990"), "1990-01-15", "data digitada deve ser enviada à API no formato ISO");
+  assert.equal(birthDateContext.formatBirthDate("15011990"), "15/01/1990", "campo deve inserir barras enquanto a data é digitada");
+  assert.equal(birthDateContext.validateBirthDate("30/02/1990"), false, "data inexistente deve ser rejeitada");
+  assert.equal(birthDateContext.validateBirthDate("15/01/2990"), false, "data futura deve ser rejeitada");
+  const verificationFlowStart = bundle.indexOf("function g3()");
+  const verificationFlowEnd = bundle.indexOf("\nfunction ", verificationFlowStart + 1);
+  const verificationFlow = bundle.slice(verificationFlowStart, verificationFlowEnd);
+  assert.ok(verificationFlow.includes('type: "text"') && verificationFlow.includes('placeholder: "DD/MM/AAAA"') && verificationFlow.includes("setManualBirthDate"), "fluxo manual deve permitir digitar a data");
+  assert.ok(verificationFlow.includes('t === "name" ? "birth"') && verificationFlow.includes('t === "birth" && b'), "nome manual deve levar à data e salvá-la");
+  assert.ok(verificationFlow.includes("dataNascimento: normalizeManualBirthDate(manualBirthDate)") && verificationFlow.includes("data_nascimento: normalizeManualBirthDate(manualBirthDate)"), "nascimento manual deve persistir nos formatos usados pelo checkout");
+  const paymentFlows = [
+    ["function gp()", "function gEmissao()", "cnh_payment_medical_v1", "/pagamento-psicologico"],
+    ["function gEmissao()", "function gPsicologico()", "cnh_payment_issuance_v1", "/cadastro-concluido"],
+    ["function gPsicologico()", "function aj(", "cnh_payment_psychological_v1", "/pagamento-emissao"],
+  ];
+  for (const [start, end, stageKey, nextPath] of paymentFlows) {
+    const flow = bundle.slice(bundle.indexOf(start), bundle.indexOf(end, bundle.indexOf(start) + start.length));
+    assert.ok(flow.includes('C.status === "paid"'), `${stageKey} deve aguardar status pago`);
+    assert.ok(flow.includes(`paymentStageClear("${stageKey}")`), `${stageKey} deve limpar o pagamento confirmado`);
+    assert.ok(flow.includes(`e("${nextPath}")`), `${stageKey} deve liberar a próxima etapa ${nextPath}`);
+  }
+  const administrativeFlow = bundle.slice(bundle.indexOf("function OE()"), bundle.indexOf("function ", bundle.indexOf("function OE()") + 1));
+  assert.ok(administrativeFlow.includes('Y.status === "paid"') && administrativeFlow.includes('e("/success")'), "pagamento administrativo confirmado deve liberar a tela de sucesso");
+  const warningStart = bundle.indexOf('children: "Observações:"');
+  const warningEnd = bundle.indexOf("EMITIDO EM ", warningStart);
+  const paymentWarning = bundle.slice(warningStart, warningEnd);
+  assert.ok(paymentWarning.includes("exclusivamente") && paymentWarning.includes("titularidade da pessoa solicitante") && paymentWarning.includes("contas de terceiros não serão aceitos"), "observação deve informar que pagamentos de contas de terceiros não serão aceitos");
+  assert.ok(!paymentWarning.includes("Dívida Ativa da União") && !paymentWarning.includes("18 (dezoito) meses"), "observação não deve conter ameaças legais ou multas não confirmadas");
   const browserStorage = new Map();
   const browserContext = {
     localStorage: {
@@ -286,7 +353,52 @@ async function upload(fields, file) {
   const htmlFiles = fs.readdirSync("mirror_raavonerno29_v2/pages", { recursive: true }).filter((file) => file.endsWith(".html"));
   const allHtml = htmlFiles.map((file) => fs.readFileSync(`mirror_raavonerno29_v2/pages/${file}`, "utf8")).join("\n");
   assert.equal((allHtml.match(/index-20260910-flowfix\.js/g) || []).length, 13, "as 13 páginas do funil devem carregar o bundle novo");
+  assert.equal((allHtml.match(/pix-api-compat\.js/g) || []).length, 13, "todas as páginas devem encaminhar nascimento e chave idempotente");
   assert.ok(!allHtml.includes("index-20260329-aprfix.js"), "nenhuma página pode carregar o bundle antigo");
+
+  const compatRequests = [];
+  const compatStorage = new Map();
+  const compatResponses = [
+    new Response(JSON.stringify({ success: false }), { status: 502, headers: { "content-type": "application/json" } }),
+    Response.json({ success: true, pix_code: "PIX-COMPAT" }),
+    Response.json({ success: true, pix_code: "PIX-COMPAT-2" }),
+  ];
+  const compatContext = {
+    window: {
+      fetch: async (input, init) => {
+        compatRequests.push({ input, init });
+        return compatResponses.shift();
+      },
+      location: { href: "https://site.test/pagamento" },
+    },
+    localStorage: { getItem: (key) => key === "userData" ? JSON.stringify({ dataNascimento: "1990-01-15" }) : null },
+    sessionStorage: {
+      getItem: (key) => compatStorage.get(key) || null,
+      setItem: (key, value) => compatStorage.set(key, String(value)),
+      removeItem: (key) => compatStorage.delete(key),
+    },
+    URL,
+    Request,
+    Headers,
+    TextEncoder,
+    crypto: crypto.webcrypto,
+    Response,
+  };
+  vm.createContext(compatContext);
+  vm.runInContext(fs.readFileSync("mirror_raavonerno29_v2/assets/assets/pix-api-compat.js", "utf8"), compatContext);
+  const paymentRequest = () => compatContext.window.fetch("/api/payment/payment.php", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ customer_name: "Cliente Teste", customer_cpf: "12345678901" }),
+  });
+  await paymentRequest();
+  await paymentRequest();
+  await paymentRequest();
+  const compatBodies = compatRequests.map(({ init }) => JSON.parse(init.body));
+  assert.ok(compatBodies.every(({ birthDate }) => birthDate === "1990-01-15"), "o adapter deve incluir a data salva no perfil");
+  const compatKeys = compatRequests.map(({ init }) => init.headers.get("Idempotency-Key"));
+  assert.equal(compatKeys[0], compatKeys[1], "repetição após falha deve reutilizar a mesma chave idempotente");
+  assert.notEqual(compatKeys[1], compatKeys[2], "novo PIX após receber QR deve receber uma nova chave");
 
   console.log("All receipt checks passed: auth, PNG, second-fee metadata, admin list/read, retry, PDF, type, size and next-screen order");
 })().catch((error) => {

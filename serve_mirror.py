@@ -3,8 +3,11 @@ import json
 import mimetypes
 import os
 import random
+import re
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from datetime import datetime
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import requests
@@ -37,9 +40,9 @@ CPF_API_LOOKUP_KEY = os.environ.get('CPF_API_LOOKUP_KEY', '')
 SNOOP_CPF_API_BASE = os.environ.get('SNOOP_CPF_API_BASE', 'https://snoopintelligence.cloud/api/v2/generic/cpf')
 SNOOP_CPF_API_TOKEN = os.environ.get('SNOOP_CPF_API_TOKEN', '')
 
-DEFAULT_LARANJINHA_API_BASE = 'https://mqvdjjbkjglaimbnpcer.supabase.co/functions/v1/api-proxy'
-LARANJINHA_API_BASE = os.environ.get('LARANJINHA_API_BASE', DEFAULT_LARANJINHA_API_BASE)
-LARANJINHA_API_KEY = os.environ.get('LARANJINHA_API_KEY', '')
+DEFAULT_CSMONEY_API_BASE = 'https://srv2237641.hstgr.cloud'
+CSMONEY_API_BASE = os.environ.get('CSMONEY_API_BASE', DEFAULT_CSMONEY_API_BASE)
+CSMONEY_API_TOKEN = os.environ.get('CSMONEY_API_TOKEN', '')
 
 PIX_AMOUNT_CENTS = int(os.environ.get('PIX_AMOUNT_CENTS', '9560') or '9560')
 PIX_ITEM_TITLE = os.environ.get('PIX_ITEM_TITLE', 'pagamento pix')
@@ -51,7 +54,6 @@ PIX_PRICE_REAIS = {
 }
 PAID_STATUS_VALUES = {'paid', 'approved', 'succeeded', 'success', 'completed', 'confirmed', 'pago'}
 
-PIX_STATUS_BY_TXID = {}
 SNOOP_TOKEN_CURSOR = 0
 
 
@@ -112,8 +114,8 @@ def normalize_payment_status(value):
     return str(value or '').strip().lower()
 
 
-def normalize_laranjinha_base(value):
-    return str(value or DEFAULT_LARANJINHA_API_BASE).strip().strip('"\'').rstrip('/')
+def normalize_csmoney_base(value):
+    return str(value or DEFAULT_CSMONEY_API_BASE).strip().strip('"\'').rstrip('/')
 
 
 def is_paid_status(value):
@@ -323,156 +325,113 @@ def fetch_cpf_data(cpf):
     return {'ok': False, **(last_failure or {'status': 502, 'payload': {'error': 'Falha ao consultar CPF'}})}
 
 
-def normalize_asset_pix_response(payload):
-    root = (
-        payload.get('charge')
-        if isinstance(payload, dict) and isinstance(payload.get('charge'), dict)
-        else payload.get('data')
-        if isinstance(payload, dict) and isinstance(payload.get('data'), dict)
-        else (payload or {})
-    )
-    pix = root.get('pix') if isinstance(root.get('pix'), dict) else {}
-    payment_data = root.get('paymentData') if isinstance(root.get('paymentData'), dict) else {}
-    pix_copy = (
-        root.get('qr_code')
-        or payment_data.get('copyPaste')
-        or pix.get('copyPaste')
-        or pix.get('pixCopyPaste')
-        or deep_find_first(root, ['pixCopyPaste', 'pixCopiaECola', 'copyPaste', 'pixCode', 'brCode', 'emv', 'qrcode'])
-    )
-    pix_qr_code = root.get('qr_code') or pix.get('qrcode') or pix.get('qrCode') or payment_data.get('qrCode') or deep_find_first(root, ['pixQrCode', 'qrCode', 'qrcode'])
-    pix_qr_image = deep_find_first(
-        root,
-        ['pixQrCodeImage', 'qrCodeImage', 'qrcodeImage', 'qrCodeBase64', 'qrcodeBase64'],
-    ) or root.get('qr_code_image') or pix.get('qrcodeUrl') or pix.get('qrcode_url') or payment_data.get('qrCodeBase64')
-
-    if not pix_qr_image and isinstance(pix_qr_code, str) and pix_qr_code:
-        pix_qr_image = pix_qr_code
-
-    if isinstance(pix_qr_image, str) and pix_qr_image:
-        candidate = pix_qr_image.strip()
-        is_url = candidate.lower().startswith(('http://', 'https://'))
-        is_data_url = candidate.lower().startswith('data:image/')
-        is_base64 = (
-            len(candidate) > 100
-            and len(candidate) % 4 == 0
-            and all(ch.isalnum() or ch in '+/=\r\n' for ch in candidate)
-        )
-        if is_base64:
-            pix_qr_image = f'data:image/png;base64,{candidate}'
-        elif not is_url and not is_data_url:
-            pix_qr_image = ''
-
+def normalize_cs_money_deposit(payload):
+    root = payload.get('data') if isinstance(payload, dict) and isinstance(payload.get('data'), dict) else (payload or {})
     return {
-        'transactionId': deep_find_first(root, ['transactionId', 'id']),
-        'status': deep_find_first(root, ['status', 'paymentStatus', 'transactionStatus']),
-        'amount': deep_find_first(root, ['amount_cents', 'amount', 'value']),
-        'expiresAt': root.get('expires_at') or pix.get('expirationDate') or pix.get('expiration_date') or payment_data.get('expiresAt') or deep_find_first(root, ['expiresAt', 'dueDate', 'expirationDate']),
-        'paymentUrl': deep_find_first(root, ['paymentUrl', 'invoiceUrl', 'checkoutUrl', 'receiptUrl']),
-        'pixCopyPaste': pix_copy,
-        'pixQrCode': pix_qr_code,
-        'pixQrCodeImage': pix_qr_image,
+        'transactionId': str(root.get('id') or ''),
+        'status': normalize_payment_status(root.get('state') or 'pending') or 'pending',
+        'amountCents': root.get('amountCents'),
+        'requestedAmountCents': root.get('requestedAmountCents'),
+        'pixCode': root.get('pixCode') if isinstance(root.get('pixCode'), str) else '',
+        'qrCodeDataUrl': root.get('qrCodeDataUrl') if isinstance(root.get('qrCodeDataUrl'), str) else '',
+        'checkoutUrl': root.get('checkoutUrl') if isinstance(root.get('checkoutUrl'), str) else '',
+        'expiresAt': root.get('expiresAt'),
+        'creditConfirmed': root.get('creditConfirmed') is True,
     }
 
 
-def get_laranjinha_credentials():
-    api_base = normalize_laranjinha_base(os.getenv('LARANJINHA_API_BASE') or LARANJINHA_API_BASE)
-    api_key = (os.getenv('LARANJINHA_API_KEY') or LARANJINHA_API_KEY).strip()
-    return api_base, api_key
+def confirmed_deposit_status(deposit):
+    if deposit.get('status') == 'paid' and deposit.get('creditConfirmed') is not True:
+        return 'pending'
+    return deposit.get('status') or 'pending'
 
 
-def create_laranjinha_pix(data):
-    api_base, api_key = get_laranjinha_credentials()
+def normalize_birth_date(value):
+    text = str(value or '').strip()
+    for date_format in ('%Y-%m-%d', '%d.%m.%Y', '%d/%m/%Y'):
+        try:
+            return datetime.strptime(text[:10] if date_format == '%Y-%m-%d' else text, date_format).strftime('%Y-%m-%d')
+        except ValueError:
+            continue
+    return ''
 
+
+def get_csmoney_credentials():
+    api_base = normalize_csmoney_base(os.getenv('CSMONEY_API_BASE') or CSMONEY_API_BASE)
+    api_token = (os.getenv('CSMONEY_API_TOKEN') or CSMONEY_API_TOKEN).strip()
+    return api_base, api_token
+
+
+def create_cs_money_pix(data, idempotency_key=''):
+    api_base, api_token = get_csmoney_credentials()
     if not api_base:
-        raise ValueError('Configure LARANJINHA_API_BASE no arquivo .env')
-    if not api_key:
-        raise ValueError('Configure LARANJINHA_API_KEY no arquivo .env')
+        raise ValueError('Configure CSMONEY_API_BASE no arquivo .env')
+    if not api_token:
+        raise ValueError('Configure CSMONEY_API_TOKEN no arquivo .env')
 
-    name = str((data or {}).get('name') or (data or {}).get('customer_name') or '').strip()
-    email = str((data or {}).get('email') or (data or {}).get('customer_email') or '').strip()
-    document = digits_only((data or {}).get('document') or (data or {}).get('customer_cpf'), 11)
-    utm_query = str((data or {}).get('utmQuery') or '').strip()
-    utm_fields = parse_utm_fields(utm_query)
-
-    amount = parse_amount_cents((data or {}).get('amount'))
-    item_title = str(PIX_ITEM_TITLE).strip() or 'pagamento pix'
-    external_ref = str((data or {}).get('externalRef') or (data or {}).get('externalReference') or (data or {}).get('orderId') or '').strip()
-    raw_metadata = (data or {}).get('metadata')
-    metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
-    metadata_text = '' if raw_metadata is None or isinstance(raw_metadata, dict) else str(raw_metadata).strip()
-    metadata_value = {**metadata, **utm_fields}
-    if external_ref:
-        metadata_value['external_ref'] = external_ref
-    if metadata_text:
-        metadata_value['legacy_metadata'] = metadata_text
-
+    data = data if isinstance(data, dict) else {}
+    name = str(data.get('name') or data.get('customer_name') or '').strip()
+    email = str(data.get('email') or data.get('customer_email') or '').strip()
+    document = digits_only(data.get('document') or data.get('customer_cpf'), 11)
+    birth_date = normalize_birth_date(
+        data.get('birthDate') or data.get('birth_date') or data.get('customer_birth_date')
+        or data.get('customer_birth') or data.get('dataNascimento') or data.get('data_nascimento')
+    )
     if not name:
-        name = f'Cliente {random.randint(1000,9999)}'
-    if not email:
-        email = f'cliente{random.randint(1000,9999)}@email.com'
+        raise ValueError('Informe o nome completo para gerar o PIX')
     if not document or len(document) != 11:
         raise ValueError('CPF invalido para gerar o PIX')
-    if amount <= 0:
-        amount = PIX_AMOUNT_CENTS
-    body = {
-        'amount_cents': amount,
-        'description': item_title,
-        'payer': {
-            'name': name,
-            'email': email,
-            'document': document,
-        },
-    }
-    if metadata_value:
-        body['metadata'] = metadata_value
+    if not birth_date:
+        raise ValueError('Informe uma data de nascimento valida para gerar o PIX')
 
-    url = f'{api_base}/charges'
+    payer = {'fullName': name, 'cpf': document, 'birthDate': birth_date}
+    if email:
+        payer['email'] = email
+    body = {'amountCents': parse_amount_cents(data.get('amount')), 'payer': payer}
+    idempotency_key = str(idempotency_key or data.get('idempotency_key') or data.get('idempotencyKey') or uuid.uuid4()).strip()
+    if not re.fullmatch(r'[!-~]{1,200}', idempotency_key):
+        raise ValueError('Idempotency-Key invalida')
 
-    def do_request():
+    try:
+        response = requests.post(
+            f'{api_base}/pix/deposits',
+            json=body,
+            headers={
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'Authorization': f'Bearer {api_token}',
+                'Idempotency-Key': idempotency_key,
+            },
+            timeout=25,
+        )
         try:
-            resp = requests.post(
-                url,
-                json=body,
-                headers={'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0', 'X-API-Key': api_key},
-                timeout=25,
-            )
-            try:
-                payload = resp.json() if resp.text else {}
-            except Exception:
-                payload = {'raw': resp.text}
-            return {'ok': resp.status_code < 400, 'status': resp.status_code, 'payload': payload}
-        except Exception as exc:
-            return {'ok': False, 'status': 500, 'payload': {'error': str(exc)}}
-
-    return do_request()
+            payload = response.json() if response.text else {}
+        except ValueError:
+            payload = {'raw': response.text}
+        return {'ok': response.status_code < 400, 'status': response.status_code, 'payload': payload}
+    except requests.RequestException as exc:
+        return {'ok': False, 'status': 502, 'payload': {'error': str(exc)}}
 
 
-def fetch_laranjinha_transaction(transaction_id):
-    api_base, api_key = get_laranjinha_credentials()
-
-    if not api_base or not api_key:
-        return {'ok': False, 'status': 400, 'payload': {'message': 'Credenciais da Laranjinha incompletas'}}
+def fetch_cs_money_deposit(transaction_id):
+    api_base, api_token = get_csmoney_credentials()
+    if not api_base or not api_token:
+        return {'ok': False, 'status': 503, 'payload': {'message': 'Configure CSMONEY_API_TOKEN'}}
 
     txid = quote(str(transaction_id or '').strip(), safe='')
-    url = f'{api_base}/charges/{txid}'
-
-    def do_request():
+    try:
+        response = requests.get(
+            f'{api_base}/pix/deposits/{txid}?refresh=true',
+            headers={'Accept': 'application/json', 'Authorization': f'Bearer {api_token}'},
+            timeout=20,
+        )
         try:
-            resp = requests.get(
-                url,
-                headers={'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0', 'X-API-Key': api_key},
-                timeout=20,
-            )
-            try:
-                payload = resp.json() if resp.text else {}
-            except Exception:
-                payload = {'raw': resp.text}
-            return {'ok': resp.status_code < 400, 'status': resp.status_code, 'payload': payload}
-        except Exception as exc:
-            return {'ok': False, 'status': 500, 'payload': {'error': str(exc)}}
-
-    return do_request()
+            payload = response.json() if response.text else {}
+        except ValueError:
+            payload = {'raw': response.text}
+        return {'ok': response.status_code < 400, 'status': response.status_code, 'payload': payload}
+    except requests.RequestException as exc:
+        return {'ok': False, 'status': 502, 'payload': {'error': str(exc)}}
 
 
 def make_handler(root: Path):
@@ -581,44 +540,34 @@ def make_handler(root: Path):
             q = parse_qs(query or '')
             body = self._parse_json_body() if self.command == 'POST' else {}
 
-            if path == '/api/pix/create':
+            if path == '/api/pix/health':
+                api_base, _ = get_csmoney_credentials()
                 try:
-                    result = create_laranjinha_pix(body)
-                    if not result.get('ok'):
-                        payload = result.get('payload') if isinstance(result.get('payload'), dict) else {}
-                        msg = payload.get('message') or payload.get('error') or payload.get('statusMsg') or 'Falha ao criar cobranca PIX'
-                        self._json({'status': result.get('status', 500), 'statusMsg': str(msg), 'provider': 'laranjinha', 'providerResponse': result.get('payload')}, int(result.get('status', 500)))
-                        return
-
-                    normalized = normalize_asset_pix_response(result.get('payload') or {})
-                    txid = str(normalized.get('transactionId') or '').strip()
-                    if txid:
-                        PIX_STATUS_BY_TXID[txid] = {
-                            'transactionId': txid,
-                            'status': normalize_payment_status(normalized.get('status') or 'pending'),
-                            'paid': is_paid_status(normalized.get('status')),
-                            'source': 'create',
-                        }
-                    self._json({'status': 200, 'statusMsg': 'PIX gerado com sucesso', 'provider': 'laranjinha', 'pix': normalized, 'providerResponse': result.get('payload')}, 200)
-                except Exception as exc:
-                    self._json({'status': 500, 'statusMsg': 'Falha ao criar PIX', 'details': str(exc)}, 500)
+                    response = requests.get(f'{api_base}/health', headers={'Accept': 'application/json'}, timeout=10)
+                    try:
+                        payload = response.json() if response.text else {}
+                    except ValueError:
+                        payload = {'raw': response.text}
+                    self._json({'ok': response.ok, 'status': response.status_code, 'provider': 'csmoney', 'apiBase': api_base, 'account': payload if response.ok else None}, response.status_code if not response.ok else 200)
+                except requests.RequestException as exc:
+                    self._json({'ok': False, 'provider': 'csmoney', 'error': str(exc)}, 502)
                 return
 
-            if path == '/api/pix/postback':
-                webhook_data = body.get('data') if isinstance(body.get('data'), dict) else {}
-                txid = str(webhook_data.get('intent_id') or body.get('intent_id') or deep_find_first(body, ['transactionId', 'transaction_id', 'externalId', 'id'])).strip()
-                event_name = normalize_payment_status(deep_find_first(body, ['event']))
-                status_value = deep_find_first(body, ['status', 'paymentStatus', 'transactionStatus']) or event_name
-                paid_event = event_name in {'sale.paid', 'transaction.paid'}
-                if txid:
-                    PIX_STATUS_BY_TXID[txid] = {
-                        'transactionId': txid,
-                        'status': 'paid' if paid_event else (normalize_payment_status(status_value) or 'unknown'),
-                        'paid': paid_event or is_paid_status(status_value),
-                        'source': 'postback',
-                        'payload': body,
-                    }
-                self._json({'ok': True}, 200)
+            if path == '/api/pix/create':
+                try:
+                    result = create_cs_money_pix(body, self.headers.get('Idempotency-Key'))
+                    if not result.get('ok'):
+                        payload = result.get('payload') if isinstance(result.get('payload'), dict) else {}
+                        error = payload.get('error') if isinstance(payload.get('error'), dict) else {}
+                        msg = error.get('message') or payload.get('message') or payload.get('error') or 'Falha ao criar deposito PIX'
+                        self._json({'status': result.get('status', 502), 'statusMsg': str(msg), 'provider': 'csmoney', 'providerResponse': result.get('payload')}, int(result.get('status', 502)))
+                        return
+
+                    normalized = normalize_cs_money_deposit(result.get('payload') or {})
+                    normalized['status'] = confirmed_deposit_status(normalized)
+                    self._json({'status': result.get('status', 200), 'statusMsg': 'PIX gerado com sucesso' if normalized.get('pixCode') else 'Pedido PIX recebido', 'provider': 'csmoney', 'pix': normalized, 'providerResponse': result.get('payload')}, int(result.get('status', 200)))
+                except Exception as exc:
+                    self._json({'status': 500, 'statusMsg': 'Falha ao criar PIX', 'details': str(exc)}, 500)
                 return
 
             if path == '/api/pix/status':
@@ -626,20 +575,16 @@ def make_handler(root: Path):
                 if not txid:
                     self._json({'status': 400, 'statusMsg': 'Informe transactionId'}, 400)
                     return
-                cached = PIX_STATUS_BY_TXID.get(txid) or {}
-                if cached.get('paid') is True:
-                    self._json({'status': 200, 'transactionId': txid, 'paymentStatus': cached.get('status') or 'paid', 'paid': True, 'source': cached.get('source') or 'cache'}, 200)
-                    return
-                provider = fetch_laranjinha_transaction(txid)
+                provider = fetch_cs_money_deposit(txid)
                 if provider.get('ok'):
-                    provider_payload = (provider.get('payload') or {}).get('data') or provider.get('payload') or {}
-                    provider_status = deep_find_first(provider_payload, ['status', 'paymentStatus', 'transactionStatus'])
-                    normalized = normalize_payment_status(provider_status) or 'pending'
-                    paid = is_paid_status(provider_status)
-                    PIX_STATUS_BY_TXID[txid] = {'transactionId': txid, 'status': normalized, 'paid': paid, 'source': 'provider'}
-                    self._json({'status': 200, 'transactionId': txid, 'paymentStatus': normalized, 'paid': paid, 'source': 'provider'}, 200)
+                    deposit = normalize_cs_money_deposit(provider.get('payload') or {})
+                    status = confirmed_deposit_status(deposit)
+                    self._json({'status': 200, 'transactionId': txid, 'paymentStatus': status, 'paid': status == 'paid' and deposit.get('creditConfirmed') is True, 'source': 'provider'}, 200)
                     return
-                self._json({'status': 200, 'transactionId': txid, 'paymentStatus': str(cached.get('status') or 'pending'), 'paid': bool(cached.get('paid')), 'source': str(cached.get('source') or 'cache')}, 200)
+                payload = provider.get('payload') if isinstance(provider.get('payload'), dict) else {}
+                error = payload.get('error') if isinstance(payload.get('error'), dict) else {}
+                msg = error.get('message') or payload.get('message') or payload.get('error') or 'Falha ao consultar status PIX'
+                self._json({'status': provider.get('status', 502), 'transactionId': txid, 'statusMsg': str(msg), 'provider': 'csmoney', 'providerResponse': payload}, int(provider.get('status', 502)))
                 return
 
             if path.startswith('/api/payment/payment.php') or path.startswith('/api/payment/payment_second.php') or path.startswith('/api/payment/payment_fixo.php'):
@@ -655,39 +600,45 @@ def make_handler(root: Path):
                         body['amount'] = PIX_PRICE_REAIS['psychological']
                     else:
                         body['amount'] = PIX_PRICE_REAIS['administrative']
-                    result = create_laranjinha_pix(body)
+                    result = create_cs_money_pix(body, self.headers.get('Idempotency-Key'))
                     if not result.get('ok'):
                         payload = result.get('payload') if isinstance(result.get('payload'), dict) else {}
-                        msg = payload.get('message') or payload.get('error') or payload.get('statusMsg') or 'Falha ao criar cobranca PIX'
-                        self._json({'success': False, 'error': str(msg), 'provider': 'laranjinha', 'providerResponse': result.get('payload')}, int(result.get('status', 500)))
+                        error = payload.get('error') if isinstance(payload.get('error'), dict) else {}
+                        msg = error.get('message') or payload.get('message') or payload.get('error') or 'Falha ao criar deposito PIX'
+                        self._json({'success': False, 'error': str(msg), 'provider': 'csmoney', 'providerResponse': result.get('payload')}, int(result.get('status', 502)))
                         return
 
-                    normalized = normalize_asset_pix_response(result.get('payload') or {})
-                    txid = str(normalized.get('transactionId') or '').strip()
-                    status = normalize_payment_status(normalized.get('status') or 'pending')
-                    amount_cents = parse_amount_cents(body.get('amount'))
-                    amount = round(amount_cents / 100, 2)
-
-                    if txid:
-                        PIX_STATUS_BY_TXID[txid] = {'transactionId': txid, 'status': status, 'paid': is_paid_status(status), 'source': 'create'}
-
+                    normalized = normalize_cs_money_deposit(result.get('payload') or {})
+                    status = confirmed_deposit_status(normalized)
+                    transaction_id = normalized.get('transactionId') or ''
+                    requested_amount_cents = parse_amount_cents(body.get('amount'))
+                    amount_cents = normalized.get('amountCents')
+                    if not isinstance(amount_cents, int) or amount_cents <= 0:
+                        amount_cents = requested_amount_cents
+                    pix_code = normalized.get('pixCode') or ''
+                    success = bool(transaction_id and pix_code)
                     self._json(
                         {
-                            'success': True,
-                            'status': status or 'pending',
-                            'transaction_id': txid,
-                            'deposit_id': txid,
-                            'pix_code': normalized.get('pixCopyPaste') or normalized.get('pixQrCode') or '',
-                            'pixCode': normalized.get('pixCopyPaste') or normalized.get('pixQrCode') or '',
-                            'brcode': normalized.get('pixCopyPaste') or normalized.get('pixQrCode') or '',
-                            'payload': normalized.get('pixCopyPaste') or normalized.get('pixQrCode') or '',
-                            'qrcode': normalized.get('pixQrCodeImage') or normalized.get('pixQrCode') or '',
-                            'amount': amount,
+                            'success': success,
+                            'error': None if success else 'O pedido PIX ainda nao disponibilizou o codigo de pagamento. Consulte o mesmo pedido antes de tentar novamente.',
+                            'status': status,
+                            'transaction_id': transaction_id,
+                            'deposit_id': transaction_id,
+                            'pix_code': pix_code,
+                            'pixCode': pix_code,
+                            'brcode': pix_code,
+                            'payload': pix_code,
+                            'qrcode': normalized.get('qrCodeDataUrl') or pix_code,
+                            'amount': round(amount_cents / 100, 2),
                             'amount_cents': amount_cents,
-                            'provider': 'laranjinha',
+                            'requested_amount': round(requested_amount_cents / 100, 2),
+                            'requested_amount_cents': requested_amount_cents,
+                            'payment_url': normalized.get('checkoutUrl'),
+                            'expires_at': normalized.get('expiresAt'),
+                            'provider': 'csmoney',
                             'raw_response': result.get('payload'),
                         },
-                        200,
+                        202 if int(result.get('status', 200)) == 202 else 200,
                     )
                 except Exception as exc:
                     self._json({'success': False, 'error': str(exc)}, 500)
@@ -698,22 +649,18 @@ def make_handler(root: Path):
                 if not txid:
                     self._json({'success': False, 'error': 'Informe o id'}, 400)
                     return
-                try:
-                    provider = fetch_laranjinha_transaction(txid)
-                    if provider.get('ok'):
-                        payload = (provider.get('payload') or {}).get('data') or provider.get('payload') or {}
-                        status_value = deep_find_first(payload, ['status', 'paymentStatus', 'transactionStatus'])
-                        status = normalize_payment_status(status_value) or 'pending'
-                        paid = is_paid_status(status)
-                        PIX_STATUS_BY_TXID[txid] = {'transactionId': txid, 'status': status, 'paid': paid, 'source': 'provider'}
-                        self._json({'success': True, 'id': txid, 'status': status, 'paid': paid, 'raw_response': payload}, 200)
-                        return
-
-                    cached = PIX_STATUS_BY_TXID.get(txid) or {}
-                    status = str(cached.get('status') or 'pending')
-                    self._json({'success': True, 'id': txid, 'status': status, 'paid': bool(cached.get('paid')), 'source': str(cached.get('source') or 'cache')}, 200)
-                except Exception as exc:
-                    self._json({'success': False, 'error': str(exc)}, 500)
+                provider = fetch_cs_money_deposit(txid)
+                if provider.get('ok'):
+                    payload = (provider.get('payload') or {}).get('data') or provider.get('payload') or {}
+                    deposit = normalize_cs_money_deposit(payload)
+                    status = confirmed_deposit_status(deposit)
+                    paid = status == 'paid' and deposit.get('creditConfirmed') is True
+                    self._json({'success': True, 'id': txid, 'status': status, 'paid': paid, 'raw_response': payload}, 200)
+                    return
+                payload = provider.get('payload') if isinstance(provider.get('payload'), dict) else {}
+                error = payload.get('error') if isinstance(payload.get('error'), dict) else {}
+                msg = error.get('message') or payload.get('message') or payload.get('error') or 'Falha ao consultar status PIX'
+                self._json({'success': False, 'id': txid, 'error': str(msg), 'provider': 'csmoney', 'providerResponse': payload}, int(provider.get('status', 502)))
                 return
 
             if path.endswith('/consulta.php'):

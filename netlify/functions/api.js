@@ -1,4 +1,4 @@
-// Netlify Function: API router for CPF + PIX (Laranjinha)
+// Netlify Function: API router for CPF + PIX (CS.MONEY)
 
 const crypto = require("node:crypto");
 
@@ -12,7 +12,7 @@ const DEFAULT_CPF_API_PRIMARY_TIMEOUT_MS = 5000;
 const DEFAULT_CPF_API_FALLBACK_TIMEOUT_MS = 15000;
 const DEFAULT_CPF_API_LOOKUP_TIMEOUT_MS = 15000;
 const DEFAULT_SNOOP_CPF_API_TIMEOUT_MS = 15000;
-const DEFAULT_LARANJINHA_BASE = "https://mqvdjjbkjglaimbnpcer.supabase.co/functions/v1/api-proxy";
+const DEFAULT_CSMONEY_BASE = "https://srv2237641.hstgr.cloud";
 const DEFAULT_PIX_AMOUNT_CENTS = 9560;
 const DEFAULT_PIX_ITEM_TITLE = "pagamento pix";
 const PIX_PRICE_REAIS = Object.freeze({
@@ -25,7 +25,6 @@ const PAID_STATUS_VALUES = new Set(["paid", "approved", "succeeded", "success", 
 const COMPROVANTES_STORE_NAME = "comprovantes";
 const MAX_COMPROVANTE_BYTES = 4 * 1024 * 1024;
 
-const PIX_STATUS_BY_TXID = new Map();
 let SNOOP_TOKEN_CURSOR = 0;
 let netlifyBlobsPromise;
 
@@ -36,13 +35,20 @@ async function getComprovantesStore(event) {
   return getStore(COMPROVANTES_STORE_NAME);
 }
 
+function pixCreateErrorStatus(error) {
+  const message = String(error?.message || error);
+  if (/^(Informe o nome completo|CPF invalido|Informe uma data de nascimento|Idempotency-Key invalida)/i.test(message)) return 400;
+  if (/^Configure CSMONEY_API_TOKEN/i.test(message)) return 503;
+  return 500;
+}
+
 function json(statusCode, payload) {
   return {
     statusCode,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
       "Cache-Control": "no-store",
     },
@@ -64,8 +70,8 @@ function cleanEnvString(value) {
   return String(value || "").trim().replace(/^['"]|['"]$/g, "");
 }
 
-function normalizeLaranjinhaBase(value) {
-  return cleanEnvString(value || DEFAULT_LARANJINHA_BASE).replace(/\/$/, "");
+function normalizeCsMoneyBase(value) {
+  return cleanEnvString(value || DEFAULT_CSMONEY_BASE).replace(/\/$/, "");
 }
 
 function parseAmountCents(raw) {
@@ -277,52 +283,68 @@ async function fetchCpfData(cpf) {
   return { ok: false, ...(lastFailure || { status: 502, payload: { error: "Falha ao consultar CPF" } }) };
 }
 
-function normalizeLaranjinhaPixResponse(payload) {
-  const root = payload && typeof payload === "object" ? (payload.charge || payload.data || payload) : {};
-  const pix = root.pix && typeof root.pix === "object" ? root.pix : {};
-  const paymentData = root.paymentData && typeof root.paymentData === "object" ? root.paymentData : {};
-  let pixQrImage = root.qr_code_image || pix.qrcodeUrl || pix.qrcode_url || paymentData.qrCodeBase64 || deepFindFirst(root, ["pixQrCodeImage", "qrCodeImage", "qrcodeImage", "qrCodeBase64", "qrcodeBase64"]);
-  const pixQrCode = root.qr_code || pix.qrcode || pix.qrCode || paymentData.qrCode || deepFindFirst(root, ["pixQrCode", "qrCode", "qrcode"]);
-  const pixCopyPaste = root.qr_code || paymentData.copyPaste || pix.copyPaste || pix.pixCopyPaste || deepFindFirst(root, ["pixCopyPaste", "pixCopiaECola", "copyPaste", "pixCode", "brCode", "emv", "qrcode"]);
+function normalizeCsMoneyDeposit(payload) {
+  const root = payload && typeof payload === "object" ? (payload.data || payload) : {};
+  return {
+    transactionId: String(root.id || ""),
+    status: normalizePaymentStatus(root.state || "pending") || "pending",
+    amountCents: Number.isFinite(Number(root.amountCents)) ? Number(root.amountCents) : undefined,
+    requestedAmountCents: Number.isFinite(Number(root.requestedAmountCents)) ? Number(root.requestedAmountCents) : undefined,
+    pixCode: typeof root.pixCode === "string" ? root.pixCode : "",
+    qrCodeDataUrl: typeof root.qrCodeDataUrl === "string" ? root.qrCodeDataUrl : "",
+    checkoutUrl: typeof root.checkoutUrl === "string" ? root.checkoutUrl : "",
+    expiresAt: root.expiresAt || null,
+    creditConfirmed: root.creditConfirmed === true,
+  };
+}
 
-  if (!pixQrImage && typeof pixQrCode === "string" && pixQrCode) pixQrImage = pixQrCode;
+function confirmedDepositStatus(deposit) {
+  if (deposit.status === "paid" && deposit.creditConfirmed !== true) return "pending";
+  return deposit.status;
+}
 
-  if (typeof pixQrImage === "string" && pixQrImage) {
-    const candidate = pixQrImage.trim();
-    const isUrl = /^https?:\/\//i.test(candidate);
-    const isData = /^data:image\//i.test(candidate);
-    const isBase64 = candidate.length > 100 && /^[A-Za-z0-9+/=\r\n]+$/.test(candidate);
-    if (isBase64 && !isData) pixQrImage = `data:image/png;base64,${candidate}`;
-    else if (!isUrl && !isData) pixQrImage = "";
+function providerErrorMessage(payload, fallback) {
+  const nested = payload?.error && typeof payload.error === "object" ? payload.error : {};
+  return String(nested.message || payload?.message || payload?.error || fallback);
+}
+
+function normalizeBirthDate(value) {
+  const input = String(value || "").trim();
+  let year;
+  let month;
+  let day;
+  let match = input.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+  if (match) {
+    [, year, month, day] = match;
+  } else {
+    match = input.match(/^(\d{2})[./](\d{2})[./](\d{4})$/);
+    if (!match) return "";
+    [, day, month, year] = match;
   }
 
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (
+    date.getUTCFullYear() !== Number(year)
+    || date.getUTCMonth() !== Number(month) - 1
+    || date.getUTCDate() !== Number(day)
+  ) return "";
+  return `${year}-${month}-${day}`;
+}
+
+function getCsMoneyCredentials() {
   return {
-    transactionId: String(deepFindFirst(root, ["transactionId", "id"]) || ""),
-    status: String(deepFindFirst(root, ["status", "paymentStatus", "transactionStatus"]) || ""),
-    amount: deepFindFirst(root, ["amount_cents", "amount", "value"]),
-    expiresAt: root.expires_at || pix.expirationDate || pix.expiration_date || paymentData.expiresAt || deepFindFirst(root, ["expiresAt", "dueDate", "expirationDate"]),
-    paymentUrl: deepFindFirst(root, ["paymentUrl", "invoiceUrl", "checkoutUrl", "receiptUrl"]),
-    pixCopyPaste,
-    pixQrCode,
-    pixQrCodeImage: pixQrImage,
+    apiBase: normalizeCsMoneyBase(process.env.CSMONEY_API_BASE || DEFAULT_CSMONEY_BASE),
+    apiToken: cleanEnvString(process.env.CSMONEY_API_TOKEN || ""),
   };
 }
 
-function getLaranjinhaCredentials() {
-  const apiKey = cleanEnvString(process.env.LARANJINHA_API_KEY || "");
-  return {
-    apiKey,
-    apiBase: normalizeLaranjinhaBase(process.env.LARANJINHA_API_BASE || DEFAULT_LARANJINHA_BASE),
-  };
-}
-
-async function doLaranjinhaRequest(url, method, body, creds) {
+async function doCsMoneyRequest(url, method, body, { apiToken = "", idempotencyKey = "" } = {}) {
   const headers = {
     "Content-Type": "application/json",
     "Accept": "application/json",
-    "X-API-Key": creds.apiKey,
-    "User-Agent": "Mozilla/5.0",
   };
+  if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
 
@@ -340,67 +362,62 @@ async function doLaranjinhaRequest(url, method, body, creds) {
     } catch {
       payload = { raw: text };
     }
-    return { ok: resp.ok, status: resp.status, payload, debugUrl: url, debugMethod: method };
+    return { ok: resp.ok, status: resp.status, payload };
   } catch (error) {
     return {
       ok: false,
       status: 502,
       payload: {
-        message: "Falha de conexao com a Laranjinha",
+        message: "Falha de conexao com CS.MONEY",
         error: error.message,
         code: error.code || error.cause?.code || "",
       },
-      debugUrl: url,
-      debugMethod: method,
     };
   } finally {
     clearTimeout(timeout);
   }
 }
 
-async function createLaranjinhaPix(data) {
-  const creds = getLaranjinhaCredentials();
-  if (!creds.apiBase) throw new Error("Configure LARANJINHA_API_BASE");
-  if (!creds.apiKey) throw new Error("Configure LARANJINHA_API_KEY");
+async function createCsMoneyPix(data, event) {
+  const creds = getCsMoneyCredentials();
+  if (!creds.apiBase) throw new Error("Configure CSMONEY_API_BASE");
+  if (!creds.apiToken) throw new Error("Configure CSMONEY_API_TOKEN");
 
-  const name = String(data.name || data.customer_name || "").trim() || `Cliente ${Math.floor(Math.random() * 9000) + 1000}`;
-  const email = String(data.email || data.customer_email || "").trim() || `cliente${Math.floor(Math.random() * 9000) + 1000}@email.com`;
+  const name = String(data.name || data.customer_name || "").trim();
+  const email = String(data.email || data.customer_email || "").trim();
   const document = onlyDigits(data.document || data.customer_cpf || "", 11);
+  if (!name) throw new Error("Informe o nome completo para gerar o PIX");
   if (!document || document.length !== 11) throw new Error("CPF invalido para gerar o PIX");
+  const birthDate = normalizeBirthDate(
+    data.birthDate || data.birth_date || data.customer_birth_date || data.customer_birth
+      || data.dataNascimento || data.data_nascimento,
+  );
+  if (!birthDate) throw new Error("Informe uma data de nascimento valida para gerar o PIX");
 
-  const amount = parseAmountCents(data.amount);
-  const itemTitle = cleanEnvString(process.env.PIX_ITEM_TITLE || DEFAULT_PIX_ITEM_TITLE) || DEFAULT_PIX_ITEM_TITLE;
-  const utmFields = parseUtmFields(data.utmQuery || "");
-  const externalRef = String(data.externalRef || data.externalReference || data.orderId || "").trim();
-  const metadata = data.metadata && typeof data.metadata === "object" ? data.metadata : {};
-  const metadataText = data.metadata == null || typeof data.metadata === "object" ? "" : String(data.metadata).trim();
-  const metadataValue = { ...metadata, ...utmFields };
-  if (externalRef) metadataValue.external_ref = externalRef;
-  if (metadataText) metadataValue.legacy_metadata = metadataText;
+  const payer = { fullName: name, cpf: document, birthDate };
+  if (email) payer.email = email;
+  const reqBody = { amountCents: parseAmountCents(data.amount), payer };
+  const headers = event?.headers || {};
+  const suppliedKey = data.idempotency_key || data.idempotencyKey
+    || headers["idempotency-key"] || headers["Idempotency-Key"] || "";
+  const idempotencyKey = cleanEnvString(suppliedKey || crypto.randomUUID());
+  if (!/^[!-~]{1,200}$/.test(idempotencyKey)) throw new Error("Idempotency-Key invalida");
 
-  const reqBody = {
-    amount_cents: amount,
-    description: itemTitle,
-    payer: {
-      name,
-      email,
-      document,
-    },
-  };
-  if (Object.keys(metadataValue).length) reqBody.metadata = metadataValue;
-
-  const url = `${creds.apiBase}/charges`;
-  return doLaranjinhaRequest(url, "POST", reqBody, creds);
+  return doCsMoneyRequest(`${creds.apiBase}/pix/deposits`, "POST", reqBody, {
+    apiToken: creds.apiToken,
+    idempotencyKey,
+  });
 }
 
-async function fetchLaranjinhaTransaction(transactionId) {
-  const creds = getLaranjinhaCredentials();
-  if (!creds.apiBase || !creds.apiKey) {
-    return { ok: false, status: 400, payload: { message: "Credenciais da Laranjinha incompletas" } };
+async function fetchCsMoneyDeposit(transactionId) {
+  const creds = getCsMoneyCredentials();
+  if (!creds.apiBase || !creds.apiToken) {
+    return { ok: false, status: 503, payload: { message: "Configure CSMONEY_API_TOKEN" } };
   }
   const txid = encodeURIComponent(String(transactionId || "").trim());
-  const url = `${creds.apiBase}/charges/${txid}`;
-  return doLaranjinhaRequest(url, "GET", null, creds);
+  return doCsMoneyRequest(`${creds.apiBase}/pix/deposits/${txid}?refresh=true`, "GET", null, {
+    apiToken: creds.apiToken,
+  });
 }
 
 function getRoute(event) {
@@ -432,41 +449,6 @@ function parseBody(event) {
   }
 }
 
-function recordPostback(payload) {
-  const txid = String(payload?.data?.intent_id || payload?.intent_id || deepFindFirst(payload, ["transactionId", "transaction_id", "externalId", "id"]) || "").trim();
-  if (!txid) return;
-
-  const eventName = normalizePaymentStatus(deepFindFirst(payload, ["event"]));
-  const statusValue = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]) || eventName;
-  const paidEvent = eventName === "sale.paid" || eventName === "transaction.paid";
-  const status = paidEvent ? "paid" : (normalizePaymentStatus(statusValue) || "unknown");
-
-  PIX_STATUS_BY_TXID.set(txid, {
-    transactionId: txid,
-    status,
-    paid: paidEvent || isPaidStatus(statusValue) || status === "paid",
-    source: "postback",
-    payload,
-  });
-}
-
-function verifyLaranjinhaWebhook(event) {
-  const secret = cleanEnvString(process.env.LARANJINHA_WEBHOOK_SECRET || "");
-  if (!secret) return true;
-
-  const headers = event.headers || {};
-  const timestamp = String(headers["x-laranjinha-timestamp"] || headers["X-Laranjinha-Timestamp"] || "").trim();
-  const signatureHeader = String(headers["x-laranjinha-signature"] || headers["X-Laranjinha-Signature"] || "").trim();
-  const signature = signatureHeader.split(",").map((part) => part.trim().split("=")).find(([key]) => key === "v1")?.[1] || "";
-  const timestampSeconds = Number(timestamp);
-  if (!timestamp || !/^[a-f0-9]{64}$/i.test(signature) || !Number.isFinite(timestampSeconds)) return false;
-  if (Math.abs(Date.now() / 1000 - timestampSeconds) > 300) return false;
-
-  const expected = crypto.createHmac("sha256", secret).update(`${timestamp}.${event.body || ""}`).digest("hex");
-  if (signature.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"));
-}
-
 async function handleCpf(event) {
   const url = new URL(event.rawUrl || "http://localhost/");
   const cpfFromQuery = event && event.queryStringParameters ? event.queryStringParameters.cpf : "";
@@ -494,41 +476,31 @@ async function handleCpf(event) {
 async function handlePixCreate(event) {
   try {
     const body = parseBody(event);
-    const result = await createLaranjinhaPix(body);
+    const result = await createCsMoneyPix(body, event);
     if (!result.ok) {
       const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
-      const msg = payload.message || payload.error || payload.statusMsg || "Falha ao criar cobranca PIX";
-      const detail = [payload.code, payload.error].filter(Boolean).join(" - ");
+      const msg = providerErrorMessage(payload, "Falha ao criar deposito PIX");
       return json(result.status || 500, {
         status: result.status || 500,
-        statusMsg: detail ? `${String(msg)} (${detail})` : String(msg),
-        provider: "laranjinha",
+        statusMsg: msg,
+        provider: "csmoney",
         providerResponse: result.payload,
-        debugUrl: result.debugUrl,
-        debugMethod: result.debugMethod,
       });
     }
 
-    const normalized = normalizeLaranjinhaPixResponse(result.payload || {});
-    const txid = String(normalized.transactionId || "").trim();
-    if (txid) {
-      PIX_STATUS_BY_TXID.set(txid, {
-        transactionId: txid,
-        status: normalizePaymentStatus(normalized.status || "pending"),
-        paid: isPaidStatus(normalized.status),
-        source: "create",
-      });
-    }
+    const normalized = normalizeCsMoneyDeposit(result.payload || {});
+    normalized.status = confirmedDepositStatus(normalized);
 
     return json(200, {
       status: 200,
-      statusMsg: "PIX gerado com sucesso",
-      provider: "laranjinha",
+      statusMsg: normalized.pixCode ? "PIX gerado com sucesso" : "Pedido PIX recebido",
+      provider: "csmoney",
       pix: normalized,
       providerResponse: result.payload,
     });
   } catch (e) {
-    return json(500, { status: 500, statusMsg: "Falha ao criar PIX", details: String(e) });
+    const status = pixCreateErrorStatus(e);
+    return json(status, { status, statusMsg: String(e) });
   }
 }
 
@@ -538,29 +510,11 @@ async function handlePixStatus(event) {
     const txid = String(url.searchParams.get("transactionId") || "").trim();
     if (!txid) return json(400, { status: 400, statusMsg: "Informe transactionId" });
 
-    const cached = PIX_STATUS_BY_TXID.get(txid) || {};
-    if (cached.paid === true) {
-      return json(200, {
-        status: 200,
-        transactionId: txid,
-        paymentStatus: cached.status || "paid",
-        paid: true,
-        source: cached.source || "cache",
-      });
-    }
-
-    const provider = await fetchLaranjinhaTransaction(txid);
+    const provider = await fetchCsMoneyDeposit(txid);
     if (provider.ok) {
-      const payload = provider.payload?.data || provider.payload || {};
-      const providerStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
-      const normalized = normalizePaymentStatus(providerStatus) || "pending";
-      const paid = isPaidStatus(providerStatus);
-      PIX_STATUS_BY_TXID.set(txid, {
-        transactionId: txid,
-        status: normalized,
-        paid,
-        source: "provider",
-      });
+      const deposit = normalizeCsMoneyDeposit(provider.payload || {});
+      const normalized = confirmedDepositStatus(deposit);
+      const paid = normalized === "paid" && deposit.creditConfirmed;
       return json(200, {
         status: 200,
         transactionId: txid,
@@ -570,12 +524,13 @@ async function handlePixStatus(event) {
       });
     }
 
-    return json(200, {
-      status: 200,
+    const payload = provider.payload && typeof provider.payload === "object" ? provider.payload : {};
+    return json(provider.status || 502, {
+      status: provider.status || 502,
       transactionId: txid,
-      paymentStatus: String(cached.status || "pending"),
-      paid: Boolean(cached.paid),
-      source: String(cached.source || "cache"),
+      statusMsg: providerErrorMessage(payload, "Falha ao consultar status PIX"),
+      provider: "csmoney",
+      providerResponse: payload,
     });
   } catch (e) {
     return json(500, { status: 500, statusMsg: "Falha ao consultar status PIX", details: String(e) });
@@ -584,31 +539,19 @@ async function handlePixStatus(event) {
 
 async function handlePixHealth() {
   try {
-    const creds = getLaranjinhaCredentials();
-    if (!creds.apiKey) {
-      return json(503, {
-        ok: false,
-        provider: "laranjinha",
-        apiBase: creds.apiBase,
-        hasApiKey: Boolean(creds.apiKey),
-        error: "Configure LARANJINHA_API_KEY",
-      });
-    }
-
-    const url = `${creds.apiBase}/me`;
-    const result = await doLaranjinhaRequest(url, "GET", null, creds);
+    const creds = getCsMoneyCredentials();
+    const result = await doCsMoneyRequest(`${creds.apiBase}/health`, "GET", null);
     const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
     return json(result.ok ? 200 : result.status || 502, {
       ok: result.ok,
       status: result.status || 502,
-      provider: "laranjinha",
+      provider: "csmoney",
       apiBase: creds.apiBase,
-      hasApiKey: true,
       account: result.ok ? payload : undefined,
-      error: result.ok ? undefined : (payload.message || payload.error || "Falha no healthcheck Laranjinha"),
+      error: result.ok ? undefined : providerErrorMessage(payload, "Falha no healthcheck CS.MONEY"),
     });
   } catch (e) {
-    return json(500, { ok: false, provider: "laranjinha", error: String(e) });
+    return json(500, { ok: false, provider: "csmoney", error: String(e) });
   }
 }
 
@@ -621,50 +564,48 @@ async function handlePaymentCreate(event, fixedAmountReais, amountByPaymentType 
       : undefined;
     body.amount = typedAmount ?? fixedAmountReais ?? PIX_PRICE_REAIS.administrative;
 
-    const result = await createLaranjinhaPix(body);
+    const result = await createCsMoneyPix(body, event);
     if (!result.ok) {
       const payload = result.payload && typeof result.payload === "object" ? result.payload : {};
-      const msg = payload.message || payload.error || payload.statusMsg || "Falha ao criar cobranca PIX";
-      const detail = [payload.code, payload.error].filter(Boolean).join(" - ");
+      const msg = providerErrorMessage(payload, "Falha ao criar deposito PIX");
       return json(result.status || 500, {
         success: false,
-        error: detail ? `${String(msg)} (${detail})` : String(msg),
-        provider: "laranjinha",
+        error: msg,
+        provider: "csmoney",
         providerResponse: result.payload,
       });
     }
 
-    const normalized = normalizeLaranjinhaPixResponse(result.payload || {});
+    const normalized = normalizeCsMoneyDeposit(result.payload || {});
     const txid = String(normalized.transactionId || "").trim();
-    const status = normalizePaymentStatus(normalized.status || "pending") || "pending";
-    const amountCents = parseAmountCents(body.amount);
+    const status = confirmedDepositStatus(normalized);
+    const requestedAmountCents = parseAmountCents(body.amount);
+    const amountCents = normalized.amountCents ?? requestedAmountCents;
+    const hasPixCode = Boolean(normalized.pixCode);
+    const success = Boolean(txid && hasPixCode);
 
-    if (txid) {
-      PIX_STATUS_BY_TXID.set(txid, {
-        transactionId: txid,
-        status,
-        paid: isPaidStatus(status),
-        source: "create",
-      });
-    }
-
-    return json(200, {
-      success: true,
+    return json(result.status === 202 ? 202 : 200, {
+      success,
+      error: success ? undefined : "O pedido PIX ainda nao disponibilizou o codigo de pagamento. Consulte o mesmo pedido antes de tentar novamente.",
       status,
       transaction_id: txid,
       deposit_id: txid,
-      pix_code: normalized.pixCopyPaste || normalized.pixQrCode || "",
-      pixCode: normalized.pixCopyPaste || normalized.pixQrCode || "",
-      brcode: normalized.pixCopyPaste || normalized.pixQrCode || "",
-      payload: normalized.pixCopyPaste || normalized.pixQrCode || "",
-      qrcode: normalized.pixQrCodeImage || normalized.pixQrCode || "",
+      pix_code: normalized.pixCode,
+      pixCode: normalized.pixCode,
+      brcode: normalized.pixCode,
+      payload: normalized.pixCode,
+      qrcode: normalized.qrCodeDataUrl || normalized.pixCode,
       amount: Number((amountCents / 100).toFixed(2)),
       amount_cents: amountCents,
-      provider: "laranjinha",
+      requested_amount: Number((requestedAmountCents / 100).toFixed(2)),
+      requested_amount_cents: requestedAmountCents,
+      payment_url: normalized.checkoutUrl,
+      expires_at: normalized.expiresAt,
+      provider: "csmoney",
       raw_response: result.payload,
     });
   } catch (e) {
-    return json(500, { success: false, error: String(e) });
+    return json(pixCreateErrorStatus(e), { success: false, error: String(e) });
   }
 }
 
@@ -674,13 +615,12 @@ async function handlePaymentStatus(event) {
     const txid = String(url.searchParams.get("id") || "").trim();
     if (!txid) return json(400, { success: false, error: "Informe o id" });
 
-    const provider = await fetchLaranjinhaTransaction(txid);
+    const provider = await fetchCsMoneyDeposit(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
-      const rawStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
-      const status = normalizePaymentStatus(rawStatus) || "pending";
-      const paid = isPaidStatus(rawStatus);
-      PIX_STATUS_BY_TXID.set(txid, { transactionId: txid, status, paid, source: "provider" });
+      const deposit = normalizeCsMoneyDeposit(payload);
+      const status = confirmedDepositStatus(deposit);
+      const paid = status === "paid" && deposit.creditConfirmed;
       return json(200, {
         success: true,
         id: txid,
@@ -690,13 +630,13 @@ async function handlePaymentStatus(event) {
       });
     }
 
-    const cached = PIX_STATUS_BY_TXID.get(txid) || {};
-    return json(200, {
-      success: true,
+    const payload = provider.payload && typeof provider.payload === "object" ? provider.payload : {};
+    return json(provider.status || 502, {
+      success: false,
       id: txid,
-      status: String(cached.status || "pending"),
-      paid: Boolean(cached.paid),
-      source: String(cached.source || "cache"),
+      error: providerErrorMessage(payload, "Falha ao consultar status PIX"),
+      provider: "csmoney",
+      providerResponse: payload,
     });
   } catch (e) {
     return json(500, { success: false, error: String(e) });
@@ -709,13 +649,12 @@ async function handleTransactionStatus(event) {
     const txid = decodeURIComponent(String(route).replace(/^\/api\/transaction\//i, "")).trim();
     if (!txid) return json(400, { success: false, error: "Informe o transaction id" });
 
-    const provider = await fetchLaranjinhaTransaction(txid);
+    const provider = await fetchCsMoneyDeposit(txid);
     if (provider.ok) {
       const payload = provider.payload?.data || provider.payload || {};
-      const rawStatus = deepFindFirst(payload, ["status", "paymentStatus", "transactionStatus"]);
-      const status = normalizePaymentStatus(rawStatus) || "pending";
-      const paid = isPaidStatus(rawStatus);
-      PIX_STATUS_BY_TXID.set(txid, { transactionId: txid, status, paid, source: "provider" });
+      const deposit = normalizeCsMoneyDeposit(payload);
+      const status = confirmedDepositStatus(deposit);
+      const paid = status === "paid" && deposit.creditConfirmed;
       return json(200, {
         success: true,
         transaction_id: txid,
@@ -726,14 +665,14 @@ async function handleTransactionStatus(event) {
       });
     }
 
-    const cached = PIX_STATUS_BY_TXID.get(txid) || {};
-    return json(200, {
-      success: true,
+    const payload = provider.payload && typeof provider.payload === "object" ? provider.payload : {};
+    return json(provider.status || 502, {
+      success: false,
       transaction_id: txid,
       id: txid,
-      status: String(cached.status || "pending"),
-      paid: Boolean(cached.paid),
-      source: String(cached.source || "cache"),
+      error: providerErrorMessage(payload, "Falha ao consultar status PIX"),
+      provider: "csmoney",
+      providerResponse: payload,
     });
   } catch (e) {
     return json(500, { success: false, error: String(e) });
@@ -1053,12 +992,6 @@ exports.handler = async (event) => {
   if (route === "/api/pix/create") return handlePixCreate(event);
   if (route === "/api/pix/status") return handlePixStatus(event);
   if (route === "/api/pix/health") return handlePixHealth(event);
-  if (route === "/api/pix/postback") {
-    if (!verifyLaranjinhaWebhook(event)) return json(401, { ok: false, error: "Assinatura do webhook inválida" });
-    recordPostback(parseBody(event));
-    return json(200, { ok: true });
-  }
-
   if (route === "/api/payment/payment.php") return handlePaymentCreate(event, PIX_PRICE_REAIS.administrative);
   if (route === "/api/payment/payment_second.php") return handlePaymentCreate(event, PIX_PRICE_REAIS.medical);
   if (route === "/api/payment/payment_fixo.php") {
