@@ -2,6 +2,10 @@
   publish = "mirror_raavonerno29_v2"
   functions = "netlify/functions"
 
+[build.environment]
+  # Configuracoes publicas; chaves, tokens e senhas continuam na verificacao.
+  SECRETS_SCAN_OMIT_KEYS = "CPF_API_LOOKUP_BASE,CPF_API_LOOKUP_TIMEOUT_MS,SNOOP_CPF_API_BASE,SNOOP_CPF_API_TIMEOUT_MS,CSMONEY_API_BASE,PIX_AMOUNT_CENTS,PIX_ITEM_TITLE"
+
 [functions]
   node_bundler = "esbuild"
 
